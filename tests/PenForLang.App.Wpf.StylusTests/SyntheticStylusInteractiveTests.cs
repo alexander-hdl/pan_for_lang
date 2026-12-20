@@ -19,7 +19,7 @@ namespace PenForLang.App.Wpf.StylusTests;
 public class SyntheticStylusInteractiveTests
 {
     private const int Moves = 30;
-    private static readonly bool Wisp = string.Equals(Environment.GetEnvironmentVariable("PFL_STYLUS_STACK"), "wisp", StringComparison.OrdinalIgnoreCase);
+    private static readonly bool Wisp = StylusStackSelector.IsWisp(Environment.GetEnvironmentVariable(StylusStackSelector.EnvironmentVariableName));
 
     static SyntheticStylusInteractiveTests()
     {
@@ -74,7 +74,7 @@ public class SyntheticStylusInteractiveTests
         {
             try
             {
-                string source = Wisp ? "wpf-stylus" : "wpf-pointer";
+                string source = StylusStackSelector.SourceFor(Wisp);
                 AppOptions options = AppOptions.Parse(["--windowed", "--monitor", monitorNumber.ToString(System.Globalization.CultureInfo.InvariantCulture), "--source", source]);
                 window = new LessonWindow(options);
                 window.Host.SamplesReceived += batch =>
