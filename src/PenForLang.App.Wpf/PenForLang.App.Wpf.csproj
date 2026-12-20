@@ -32,6 +32,7 @@
   <ItemGroup>
     <!-- UI-тесты окна урока читают его внутренности (ViewModel, слои, кнопки). -->
     <InternalsVisibleTo Include="PenForLang.App.Wpf.Tests" />
+    <InternalsVisibleTo Include="PenForLang.App.Wpf.StylusTests" />
   </ItemGroup>
 
   <ItemGroup>

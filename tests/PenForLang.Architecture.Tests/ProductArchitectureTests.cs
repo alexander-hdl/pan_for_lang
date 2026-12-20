@@ -93,7 +93,7 @@ public class ProductArchitectureTests
     public void R4_pinvoke_exists_only_in_platform_windows()
     {
         var violations = new List<string>();
-        foreach (ProjectInfo project in Product.Where(p => p.Name != AllowedGraph.Prefix + "Platform.Windows"))
+        foreach (ProjectInfo project in Product.Where(p => !AllowedGraph.PInvokeAllowed.Contains(p.Name)))
         {
             violations.AddRange(AssemblyRules.FindPInvokeMethods(Load(project)));
         }

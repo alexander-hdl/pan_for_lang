@@ -39,7 +39,19 @@ public static class AllowedGraph
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Platform.Windows", Prefix + "Wpf.Controls",
             ],
+            // PenProbe (V0.5b) — диагностика: чистое Win32-окно без WPF; из продукта берёт только выбор монитора пера.
+            [Prefix + "Tools.PenProbe"] = [Prefix + "Platform.Windows"],
         };
+
+    /// <summary>
+    /// Проекты, которым разрешён собственный P/Invoke (R4): <c>Platform.Windows</c> и диагностический инструмент PenProbe,
+    /// которому нужно окно без WPF. Продуктовые сборки (<c>src/</c>) других исключений не получают.
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> PInvokeAllowed =
+    [
+        Prefix + "Platform.Windows",
+        Prefix + "Tools.PenProbe",
+    ];
 
     /// <summary>Доменные проекты (R2): ARCHITECTURE.md §2.4. Перечислены и будущие: проверяются те, что уже существуют.</summary>
     public static readonly IReadOnlyCollection<string> DomainProjects =

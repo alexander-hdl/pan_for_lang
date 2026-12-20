@@ -1,6 +1,6 @@
 @echo off
 rem Developer script: builds the self-contained V0 package for the protocol docs\spikes\V0-hardware.md.
-rem Result: publish\win-x64\ (the program + InkLab + 0-mouse.cmd ... 6-inklab.cmd for the sandbox protocol and lesson-*.cmd for the V0.8 playtest) and publish\PenForLang-V0-win-x64.zip.
+rem Result: publish\win-x64\ (the program + InkLab + PenProbe + 0-mouse.cmd ... 7-penprobe-mip.cmd for the sandbox protocol and lesson-*.cmd for the V0.8 playtest) and publish\PenForLang-V0-win-x64.zip.
 rem Run from anywhere; requires the .NET SDK from global.json.
 setlocal
 cd /d "%~dp0.."
@@ -18,6 +18,16 @@ if errorlevel 1 (
   exit /b 1
 )
 rmdir /s /q publish\inklab-tmp
+rem PenProbe (V0.5b, plain Win32 window: which messages the pen produces) goes into the same folder by the same rule: temp folder + merge-publish.ps1.
+if exist publish\penprobe-tmp rmdir /s /q publish\penprobe-tmp
+dotnet publish tools\PenForLang.Tools.PenProbe -c Release -r win-x64 --self-contained -o publish\penprobe-tmp
+if errorlevel 1 exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File build\merge-publish.ps1 -Source publish\penprobe-tmp -Target publish\win-x64
+if errorlevel 1 (
+  echo ERROR: PenProbe publish conflicts with the main package, see above.
+  exit /b 1
+)
+rmdir /s /q publish\penprobe-tmp
 if exist publish\PenForLang-V0-win-x64.zip del publish\PenForLang-V0-win-x64.zip
 powershell -NoProfile -Command "Compress-Archive -Path 'publish\win-x64\*' -DestinationPath 'publish\PenForLang-V0-win-x64.zip'"
 if errorlevel 1 exit /b 1

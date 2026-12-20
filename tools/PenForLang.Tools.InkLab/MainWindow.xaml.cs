@@ -12,6 +12,7 @@ using PenForLang.Platform.Windows;
 using PenForLang.Tools.InkLab.Content;
 using PenForLang.Tools.InkLab.ViewModels;
 using PenForLang.Tools.InkLab.Views;
+using PenForLang.Wpf.Controls;
 
 namespace PenForLang.Tools.InkLab;
 
@@ -30,7 +31,8 @@ public partial class MainWindow : Window, IPenHost
     private readonly string _contentProblem = string.Empty;
 
     private HwndSource? _hwndSource;
-    private HwndPenSourceBase? _source;
+    private bool _startRequested;
+    private IPenInputSource? _source;
     private IReadOnlyList<MonitorDescription> _monitors = [];
     private PenMonitorChoice _choice = new(null, PenMonitorChoiceSource.None, null, 0);
 
@@ -127,14 +129,34 @@ public partial class MainWindow : Window, IPenHost
         WindowInkSuppressor.Apply(_hwndSource.Handle);
         WindowInkSuppressor.Attach(_hwndSource);
 
-        HwndPenSourceBase source = _options.UseMouse ? new MousePenSource(_clock) : new Win32PointerPenSource(_clock);
-        source.Attach(_hwndSource);
-        _source = source;
+        switch (_options.Source)
+        {
+            case LabPenSource.Mouse:
+                var mouse = new MousePenSource(_clock);
+                mouse.Attach(_hwndSource);
+                _source = mouse;
+                break;
+            case LabPenSource.Win32:
+                var win32 = new Win32PointerPenSource(_clock);
+                win32.Attach(_hwndSource);
+                _source = win32;
+                break;
+            default:
+                _source = new WpfStylusPenSource(this, _clock);
+                break;
+        }
+
+        if (_startRequested)
+        {
+            _ = _source.StartAsync(CancellationToken.None).AsTask();
+        }
+
         RecordView.Initialize(_vm.Record, _content, this, _options.XHeightMm, showTip: !_options.UseMouse);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _startRequested = true;
         if (_source is not null)
         {
             await _source.StartAsync(CancellationToken.None);

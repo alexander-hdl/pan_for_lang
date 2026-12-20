@@ -66,6 +66,18 @@ public sealed record ReportInput
     /// <summary>Режим источника: <c>Win32Pointer</c>, <c>Mouse</c>.</summary>
     public required string SourceKind { get; init; }
 
+    /// <summary>Режим источника по флагу <c>--source</c> (V0.5b): <c>Win32</c>, <c>WpfStylus</c>, <c>WpfPointer</c>, <c>Mouse</c>; пусто — не задан.</summary>
+    public string? SourceMode { get; init; }
+
+    /// <summary>Среди устройств указателя есть перо (GetPointerDevices).</summary>
+    public bool PenDevicePresent { get; init; }
+
+    /// <summary>Источник WPF сообщает давление (<c>null</c> — источник не WPF).</summary>
+    public bool? WpfPressureReported { get; init; }
+
+    /// <summary>Счётчики источника стилуса WPF (<c>null</c> — источник не WPF).</summary>
+    public WpfStylusDiagnostics? WpfStylus { get; init; }
+
     /// <summary>Название устройства.</summary>
     public string? DeviceProduct { get; init; }
 
@@ -231,9 +243,24 @@ public static class SessionReport
 
             sb.AppendLine(inv, $"- Метки времени ОС (PerformanceCount): **{(p.Samples > 0 ? (p.TimeFallbackSamples == 0 ? "есть" : $"нет у {p.TimeFallbackSamples} из {p.Samples} точек") : "нет данных")}**");
         }
+        else if (r.SourceKind == "WpfStylus")
+        {
+            sb.AppendLine(inv, $"- Источник: события стилуса WPF ({r.SourceMode ?? "?"}); WM_POINTER в хуке не проверялись. Время точек интерполировано внутри пачки; давление {(r.WpfPressureReported is false ? "НЕ сообщается устройством (подставлено 0,5)" : "сообщается")}");
+        }
         else
         {
             sb.AppendLine("- Режим мыши: проверка WM_POINTER не выполнялась.");
+        }
+
+        if (r.WpfStylus is WpfStylusDiagnostics w)
+        {
+            sb.AppendLine(inv, $"- Источник WPF-стилуса: событий down {w.Down}, move {w.Move}, up {w.Up}, in-air {w.InAir}, out-of-range {w.OutOfRange}; отброшено: вне холста {w.DroppedOutsideCanvas}, над кнопкой {w.DroppedOverButton}, холст не задан {w.DroppedNoSurface}; выдано точек {w.SamplesEmitted}; пачек с подменой координат положением пера {w.FallbackBatches}");
+            sb.AppendLine(inv, $"  Последний холст (экран, физ. px): {(w.LastSurface is PenSurface ws ? $"{ws.WidthPx:0}x{ws.HeightPx:0} в ({ws.OriginXPx:0},{ws.OriginYPx:0})" : "не задан")}; последняя проверенная точка: ({w.LastPointScreenX:0.#}, {w.LastPointScreenY:0.#}); подписка {(w.Subscribed ? "есть" : "НЕТ (источник не запущен)")}");
+        }
+
+        if (PenHints.PenArrivesAsMouse(r.PenDevicePresent, r.SourceKind == "Mouse", s.ContactSamples, r.WpfMouseDowns, r.WpfStylusMoves + r.WpfStylusDowns))
+        {
+            sb.AppendLine("- **Перо приходит как мышь: проверьте Windows Ink в драйвере** (устройство-перо есть, точек пера нет, мышиные нажатия есть)");
         }
 
         sb.AppendLine(inv, $"- Частота в контакте: медиана **{s.OverallMedianHz:0.0} Гц**, p5 {s.OverallP5Hz:0.0} Гц, интервалов > 12 мс: {s.GapsOverThreshold}, доля coalesced {Share(s.CoalescedSamples, s.TotalSamples):0.0}%");

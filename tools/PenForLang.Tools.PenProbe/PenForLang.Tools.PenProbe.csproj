@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>PenProbe (V0.5b): чистое Win32-окно без WPF, считает, КАКИЕ сообщения Windows доходят до окна от пера (WM_POINTER, мышь с признаком пера, WM_TABLET, WM_TOUCH). Инструмент разработчика, в установку не входит.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Только выбор монитора пера (PenMonitorLocator); P/Invoke окна — свой, в этом инструменте (tools вне правила R4). -->
+    <ProjectReference Include="..\..\src\PenForLang.Platform.Windows\PenForLang.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PenForLang.Tools.PenProbe.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="7-penprobe.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="7-penprobe-mip.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
