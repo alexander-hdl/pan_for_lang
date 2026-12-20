@@ -3,7 +3,7 @@ namespace PenForLang.Lesson.Exercises;
 /// <summary>
 /// Вид политики завершения попытки (METHODOLOGY.md FR-4).
 /// TODO(T0.9a): архитектура называет только <c>CompletionKind.Letter</c> (§5.4) и функции <c>ForWord</c>/<c>ForLetter</c>;
-/// выбраны два вида, остальные (фраза, спринт) добавит T1.25. Значение <c>giveUp</c> в <c>attempts.completion</c> — отдельно (см. <see cref="Exercises.ExerciseEndReason.GaveUp"/>).
+/// набор видов — по решению оркестратора (ревью PR №13). «Не помню» — значение <c>InkCompletion.GiveUp</c> (<c>giveUp</c>).
 /// </summary>
 public enum CompletionKind
 {
@@ -12,6 +12,12 @@ public enum CompletionKind
 
     /// <summary>Слово.</summary>
     Word,
+
+    /// <summary>Фраза.</summary>
+    Phrase,
+
+    /// <summary>Последовательность (спринт).</summary>
+    Sequence,
 }
 
 /// <summary>

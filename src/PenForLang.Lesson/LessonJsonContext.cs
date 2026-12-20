@@ -11,6 +11,7 @@ namespace PenForLang.Lesson;
     Converters = [typeof(StyleIdJsonConverter)])]
 [JsonSerializable(typeof(TaskSpec))]
 [JsonSerializable(typeof(StimulusSpec))]
+[JsonSerializable(typeof(ContinueSpec))]
 [JsonSerializable(typeof(ScaffoldSpec))]
 [JsonSerializable(typeof(ChoiceSpec))]
 [JsonSerializable(typeof(ChoiceResponse))]

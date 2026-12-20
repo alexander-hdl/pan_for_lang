@@ -9,4 +9,5 @@ namespace PenForLang.Learner;
     Converters = [typeof(StyleIdJsonConverter)])]
 [JsonSerializable(typeof(AttemptContext))]
 [JsonSerializable(typeof(AttemptFacts))]
+[JsonSerializable(typeof(CardKind))]
 public sealed partial class LearnerJsonContext : JsonSerializerContext;

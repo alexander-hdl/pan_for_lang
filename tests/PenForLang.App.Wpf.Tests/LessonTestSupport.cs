@@ -7,6 +7,7 @@ using PenForLang.Glyphs;
 using PenForLang.Ink;
 using PenForLang.Testing;
 using PenForLang.Testing.SynthInk;
+using Confidence = PenForLang.Evaluation.Confidence; // T0.9a: в Core появился одноимённый Confidence; TODO(T0.9b): свести
 using SupportLevel = PenForLang.App.Wpf.Lesson.SupportLevel; // T0.9a: в Core появился одноимённый SupportLevel
 
 namespace PenForLang.App.Wpf.Tests;

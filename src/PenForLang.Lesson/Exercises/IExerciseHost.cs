@@ -14,8 +14,14 @@ namespace PenForLang.Lesson.Exercises;
 /// </remarks>
 public interface IExerciseHost
 {
-    /// <summary>Показывает стимул и опоры.</summary>
+    /// <summary>
+    /// Показывает стимул и опоры. Каждый вызов <b>заменяет всю область стимула</b>: предыдущий стимул исчезает.
+    /// Одновременный показ нескольких частей — один вызов с <see cref="StimulusSet"/>.
+    /// </summary>
     Task PresentAsync(StimulusSpec stimulus, ScaffoldSpec scaffold, CancellationToken ct);
+
+    /// <summary>Ждёт ответа «Дальше» (ответ <c>None</c>, §5.2): сценарий продолжается после нажатия.</summary>
+    Task WaitContinueAsync(ContinueSpec spec, CancellationToken ct);
 
     /// <summary>Ловит письмо пером.</summary>
     Task<InkAttempt> CaptureInkAsync(InkCaptureSpec spec, CancellationToken ct);

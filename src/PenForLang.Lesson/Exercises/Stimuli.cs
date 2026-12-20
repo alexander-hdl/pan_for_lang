@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
+using PenForLang.Core;
 
 namespace PenForLang.Lesson.Exercises;
 
@@ -50,7 +51,15 @@ public enum ImageTiming
 [JsonDerivedType(typeof(ShowContrast), "showContrast")]
 [JsonDerivedType(typeof(ReplayInk), "replayInk")]
 [JsonDerivedType(typeof(ShowIllustration), "showIllustration")]
+[JsonDerivedType(typeof(StimulusSet), "set")]
 public abstract record StimulusSpec;
+
+/// <summary>
+/// Составной стимул: части показываются одновременно. <c>IExerciseHost.PresentAsync</c> каждым вызовом заменяет всю область стимула,
+/// поэтому одновременный показ (E01, E17, E37, E39, E40, E41) выражается одним <see cref="StimulusSet"/>, а не серией вызовов.
+/// </summary>
+/// <param name="Parts">Части стимула.</param>
+public sealed record StimulusSet(ImmutableArray<StimulusSpec> Parts) : StimulusSpec;
 
 /// <summary>Анимация эталона (<c>GlyphAnimator</c>).</summary>
 /// <param name="Target">Цель: буква, пара или слово.</param>
@@ -79,16 +88,18 @@ public sealed record ShowPrinted(ItemRef Target, bool VisibleWhileWriting, int? 
 public sealed record ShowText(ItemRef Target) : StimulusSpec;
 
 /// <summary>Воспроизведение аудио (<c>IAudioService</c>).</summary>
-/// <param name="Keys">Ключи клипов.</param>
+/// <param name="Keys">Ключи клипов — без суффикса голоса: голос выбирает <paramref name="Voice"/> в <c>AudioCatalog</c>.</param>
 /// <param name="Voice">Политика голоса (v1.3, D54).</param>
 /// <param name="ReplayButton">Кнопка «ещё раз».</param>
-public sealed record PlayAudio(ImmutableArray<string> Keys, VoicePolicy Voice = VoicePolicy.Rotate, bool ReplayButton = false) : StimulusSpec;
+public sealed record PlayAudio(ImmutableArray<AudioKey> Keys, VoicePolicy Voice = VoicePolicy.Rotate, bool ReplayButton = false) : StimulusSpec;
 
-/// <summary>Картинка слова.</summary>
-/// <param name="ImagePath">Относительный путь картинки в контент-пакете.</param>
+/// <summary>
+/// Картинка слова. Контракт не несёт ни пути, ни текста: файл (из массива <c>images</c> слова, ADR-028) и перевод хост берёт из контент-пакета.
+/// </summary>
+/// <param name="Word">Слово (<see cref="ItemKind.Word"/>), картинку и перевод которого показать.</param>
 /// <param name="When">Когда показать (v1.3).</param>
-/// <param name="Caption">Подпись — перевод; <c>null</c> — без подписи (v1.3).</param>
-public sealed record ShowImage(string ImagePath, ImageTiming When, string? Caption = null) : StimulusSpec;
+/// <param name="ShowTranslation">Показать перевод подписью (v1.3).</param>
+public sealed record ShowImage(ItemRef Word, ImageTiming When, bool ShowTranslation = false) : StimulusSpec;
 
 /// <summary>Контраст: перечёркнутая русская буква (<c>ru-propis</c>) + латинская + звук.</summary>
 /// <param name="Russian">Русская буква-ловушка.</param>
@@ -96,11 +107,26 @@ public sealed record ShowImage(string ImagePath, ImageTiming When, string? Capti
 /// <param name="SoundKey">Ключ звука; <c>null</c> — без звука.</param>
 public sealed record ShowContrast(string Russian, string Latin, string? SoundKey) : StimulusSpec;
 
+/// <summary>Что показывает <see cref="ReplayInk"/>.</summary>
+public enum ReplaySource
+{
+    /// <summary>Последние попытки этой сессии.</summary>
+    LastAttempts,
+
+    /// <summary>Попытка по текущему элементу из этой сессии.</summary>
+    CurrentSessionItem,
+
+    /// <summary>Миниатюра слова из коллекции (ADR-023).</summary>
+    CollectionThumbnail,
+}
+
 /// <summary>Повтор попыток ребёнка <b>из текущей сессии</b> (без согласия — только чернила этой сессии).</summary>
+/// <param name="Source">Что показывать.</param>
+/// <param name="Count">Сколько попыток показать.</param>
 /// <param name="Slow">Замедление.</param>
 /// <param name="WithModelAnimation">Рядом анимация эталона.</param>
 /// <param name="HighlightDifferences">Подсветка расхождений.</param>
-public sealed record ReplayInk(bool Slow, bool WithModelAnimation, bool HighlightDifferences) : StimulusSpec;
+public sealed record ReplayInk(ReplaySource Source, int Count, bool Slow, bool WithModelAnimation, bool HighlightDifferences) : StimulusSpec;
 
 /// <summary>Заготовленная иллюстрация (типичная ошибка на эталоне, рисунок карточки звука).</summary>
 /// <param name="IllustrationId">Идентификатор иллюстрации в контент-пакете.</param>

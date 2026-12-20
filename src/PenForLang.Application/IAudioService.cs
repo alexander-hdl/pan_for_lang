@@ -1,3 +1,5 @@
+using PenForLang.Core;
+
 namespace PenForLang.Application;
 
 /// <summary>

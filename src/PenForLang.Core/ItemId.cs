@@ -27,14 +27,26 @@ public readonly record struct ItemId
     public override string ToString() => Value;
 }
 
-/// <summary>Сериализация <see cref="ItemId"/> строкой.</summary>
+/// <summary>Сериализация <see cref="ItemId"/> строкой. Запись <c>default</c> и чтение пустой строки бросают <see cref="System.Text.Json.JsonException"/> — симметрично.</summary>
 public sealed class ItemIdJsonConverter : JsonConverter<ItemId>
 {
     /// <inheritdoc />
-    public override ItemId Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
-        new(reader.GetString() ?? throw new System.Text.Json.JsonException("ItemId must be a string."));
+    public override ItemId Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    {
+        string? text = reader.GetString();
+        return string.IsNullOrWhiteSpace(text)
+            ? throw new System.Text.Json.JsonException("ItemId must be a non-empty string.")
+            : new ItemId(text);
+    }
 
     /// <inheritdoc />
-    public override void Write(System.Text.Json.Utf8JsonWriter writer, ItemId value, System.Text.Json.JsonSerializerOptions options) =>
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, ItemId value, System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value.Value.Length == 0)
+        {
+            throw new System.Text.Json.JsonException("default(ItemId) cannot be serialized: it would not read back.");
+        }
+
         writer.WriteStringValue(value.Value);
+    }
 }

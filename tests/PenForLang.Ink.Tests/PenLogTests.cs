@@ -556,6 +556,7 @@ public class PenLogTests
             ("done-button", InkCompletion.DoneButton),
             ("timer", InkCompletion.Timer),
             ("asked-confirmed", InkCompletion.AskedConfirmed),
+            ("giveUp", InkCompletion.GiveUp),
             ("other", InkCompletion.Cancelled),
         })
         {

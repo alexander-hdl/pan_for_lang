@@ -4,27 +4,29 @@ using PenForLang.Curriculum;
 
 namespace PenForLang.Curriculum.Tests;
 
-/// <summary>Контракт <see cref="IWordAnalyzer"/>: порт реализуем без Glyphs и результат согласован по длинам.</summary>
+/// <summary>
+/// Контракт <see cref="WordAnalysis"/>: инвариант согласованности длин, который обязан соблюдать любой <see cref="IWordAnalyzer"/>.
+/// Тест доказывает, что проверка ловит нарушение (реализация T1.13 подключит её к <c>StyleWordAnalyzer</c>).
+/// </summary>
 public class WordAnalyzerContractTests
 {
-    private sealed class FakeAnalyzer : IWordAnalyzer
-    {
-        public WordAnalysis Analyze(StyleId style, string word)
-        {
-            var letters = word.Select(c => c.ToString()).ToImmutableArray();
-            var pairs = Enumerable.Range(0, letters.Length - 1).Select(i => letters[i] + letters[i + 1]).ToImmutableArray();
-            return new WordAnalysis(word, style, letters, pairs, pairs.Select(_ => (string?)"JF1").ToImmutableArray(), []);
-        }
-    }
+    private static bool IsConsistent(WordAnalysis a) =>
+        a.Pairs.Length == Math.Max(a.Letters.Length - 1, 0)
+        && a.JoinFamilies.Length == a.Pairs.Length
+        && a.ExpectedBreaks.All(i => i >= 0 && i < a.Pairs.Length);
+
+    private static WordAnalysis Cat(ImmutableArray<int> breaks, ImmutableArray<string?> families) =>
+        new("cat", new StyleId("zaner-bloser"), ["c", "a", "t"], ["ca", "at"], families, breaks);
 
     [Fact]
-    public void Analyze_ReturnsLettersAndPairs()
-    {
-        IWordAnalyzer analyzer = new FakeAnalyzer();
-        WordAnalysis result = analyzer.Analyze(new StyleId("zaner-bloser"), "cat");
+    public void ConsistentAnalysis_Passes() =>
+        Assert.True(IsConsistent(Cat([1], ["JF1", null])));
 
-        Assert.Equal(["c", "a", "t"], result.Letters);
-        Assert.Equal(["ca", "at"], result.Pairs);
-        Assert.Equal(result.Pairs.Length, result.JoinFamilies.Length);
-    }
+    [Fact]
+    public void BreakIndexOutsidePairs_IsCaught() =>
+        Assert.False(IsConsistent(Cat([2], ["JF1", null])));
+
+    [Fact]
+    public void FamiliesNotMatchingPairs_AreCaught() =>
+        Assert.False(IsConsistent(Cat([], ["JF1"])));
 }

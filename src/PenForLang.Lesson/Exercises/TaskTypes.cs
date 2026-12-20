@@ -31,13 +31,43 @@ public enum ItemKind
 
     /// <summary>Набор гласных (E32).</summary>
     VowelSet,
+
+    /// <summary>Звук (карточка звука E40).</summary>
+    Sound,
+
+    /// <summary>Упражнение без цели (E28, бумажные упражнения).</summary>
+    None,
 }
 
 /// <summary>Ссылка на целевой элемент задания (ARCHITECTURE.md §5.3).</summary>
 /// <param name="Kind">Вид элемента.</param>
 /// <param name="Value">Значение: буква, слово, фраза или идентификатор текста.</param>
 /// <param name="Style">Стиль письма; <c>null</c> — стиль профиля.</param>
-public sealed record ItemRef(ItemKind Kind, string Value, StyleId? Style);
+public sealed record ItemRef(ItemKind Kind, string Value, StyleId? Style)
+{
+    /// <summary>
+    /// Идентификатор элемента модели знаний по формату §3.5: <c>letter/zaner-bloser/a</c>, <c>capital/zaner-bloser/A</c>,
+    /// <c>digraph/sh</c>, <c>word/cat</c>.
+    /// </summary>
+    /// <remarks>
+    /// TODO(T0.9a): <see cref="ItemKind.Grapheme"/> отображается в <c>digraph/…</c> (§3.5 называет только этот вид); соединения
+    /// (<c>join/…/JF4</c>) выводит <c>IWordAnalyzer</c>, из <see cref="ItemKind.Pair"/> они не строятся.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">У вида элемента нет идентификатора модели знаний или не задан стиль.</exception>
+    public ItemId ToItemId() => Kind switch
+    {
+        ItemKind.Letter => new ItemId($"letter/{RequireStyle()}/{Value}"),
+        ItemKind.Capital => new ItemId($"capital/{RequireStyle()}/{Value}"),
+        ItemKind.Word => new ItemId($"word/{Value}"),
+        ItemKind.Grapheme => new ItemId($"digraph/{Value}"),
+        _ => throw new InvalidOperationException($"Item kind {Kind} has no knowledge-model item id."),
+    };
+
+    private string RequireStyle() =>
+        Style is { IsDefault: false } style
+            ? style.Value
+            : throw new InvalidOperationException($"Item kind {Kind} requires a style to build an item id.");
+}
 
 /// <summary>Режим сценария (ARCHITECTURE.md §5.2, «Флаги задания»).</summary>
 public enum ScenarioMode
@@ -99,29 +129,43 @@ public enum TaskOrigin
 /// <summary>
 /// Задание: код упражнения, целевой элемент, уровень опоры, режим, политика обратной связи, рука, условия эксперимента и seed
 /// (ARCHITECTURE.md §5.1, §5.3). Числовые параметры сценария лежат в <c>content/exercises/params.json</c>, не здесь.
+/// Запись с <c>required init</c>-свойствами: новое поле (T0.9b) не ломает существующие вызовы.
 /// </summary>
-/// <param name="Id">Идентификатор задания.</param>
-/// <param name="ExerciseCode">Код упражнения (<c>E04</c>).</param>
-/// <param name="Target">Целевой элемент.</param>
-/// <param name="Level">Уровень опоры.</param>
-/// <param name="Scenario">Режим сценария.</param>
-/// <param name="FeedbackPolicy">Политика обратной связи.</param>
-/// <param name="InstantCues">Живой канал подсказок включён (только L4–L2; условие H5 может его выключить).</param>
-/// <param name="MeasurementOnly">Пробный режим: попытки пишутся, состояние не меняется (METHODOLOGY.md R11).</param>
-/// <param name="Handedness">Ведущая рука.</param>
-/// <param name="Experiments">Условия эксперимента.</param>
-/// <param name="Seed">Seed детерминированной случайности задания.</param>
-/// <param name="Origin">Происхождение задания.</param>
-public sealed record TaskSpec(
-    TaskId Id,
-    string ExerciseCode,
-    ItemRef Target,
-    SupportLevel Level,
-    ScenarioMode Scenario,
-    FeedbackPolicyKind FeedbackPolicy,
-    bool InstantCues,
-    bool MeasurementOnly,
-    Handedness Handedness,
-    ExperimentConditions Experiments,
-    ulong Seed,
-    TaskOrigin Origin);
+public sealed record TaskSpec
+{
+    /// <summary>Идентификатор задания.</summary>
+    public required TaskId Id { get; init; }
+
+    /// <summary>Код упражнения (<c>E04</c>).</summary>
+    public required string ExerciseCode { get; init; }
+
+    /// <summary>Целевой элемент.</summary>
+    public required ItemRef Target { get; init; }
+
+    /// <summary>Уровень опоры.</summary>
+    public required SupportLevel Level { get; init; }
+
+    /// <summary>Режим сценария.</summary>
+    public required ScenarioMode Scenario { get; init; }
+
+    /// <summary>Политика обратной связи.</summary>
+    public required FeedbackPolicyKind FeedbackPolicy { get; init; }
+
+    /// <summary>Ведущая рука.</summary>
+    public required Handedness Handedness { get; init; }
+
+    /// <summary>Seed детерминированной случайности задания.</summary>
+    public required ulong Seed { get; init; }
+
+    /// <summary>Происхождение задания.</summary>
+    public required TaskOrigin Origin { get; init; }
+
+    /// <summary>Живой канал подсказок включён (только L4–L2; условие H5 может его выключить).</summary>
+    public bool InstantCues { get; init; }
+
+    /// <summary>Пробный режим: попытки пишутся, состояние не меняется (METHODOLOGY.md R11).</summary>
+    public bool MeasurementOnly { get; init; }
+
+    /// <summary>Условия эксперимента.</summary>
+    public ExperimentConditions Experiments { get; init; } = ExperimentConditions.None;
+}

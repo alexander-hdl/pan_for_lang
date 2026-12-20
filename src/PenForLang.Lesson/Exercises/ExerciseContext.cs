@@ -2,25 +2,32 @@ namespace PenForLang.Lesson.Exercises;
 
 /// <summary>
 /// Контекст сценария без IO (ARCHITECTURE.md §5.3): знания по целевым элементам, параметры упражнения, попытки этой сессии,
-/// история подсказок, статистика пауз (FR-4), слой учебного плана.
+/// история подсказок, статистика пауз (FR-4), слой учебного плана. Запись с <c>required init</c>-свойствами (рост в T0.9b не ломает вызовы).
 /// </summary>
 /// <remarks>
 /// TODO(T0.9a): <c>ConfigSnapshot</c> (Core, T1.17) и <c>IEvaluationGateway</c> (зависит от <c>EvaluationResult</c>, T0.9b) в контекст пока не включены;
 /// типы-члены ниже — заготовки без полей, их наполняет T1.25.
 /// </remarks>
-/// <param name="Knowledge">Знания по целевым элементам.</param>
-/// <param name="Params">Числовые параметры упражнений (<c>params.json</c>).</param>
-/// <param name="SessionInk">Чернила попыток этой сессии (только память).</param>
-/// <param name="Hints">История подсказок.</param>
-/// <param name="Pauses">Статистика пауз.</param>
-/// <param name="Curriculum">Срез учебного плана.</param>
-public sealed record ExerciseContext(
-    KnowledgeView Knowledge,
-    ExerciseParams Params,
-    SessionInkMemory SessionInk,
-    HintHistory Hints,
-    PauseStats Pauses,
-    CurriculumView Curriculum);
+public sealed record ExerciseContext
+{
+    /// <summary>Знания по целевым элементам.</summary>
+    public required KnowledgeView Knowledge { get; init; }
+
+    /// <summary>Числовые параметры упражнений (<c>params.json</c>).</summary>
+    public required ExerciseParams Params { get; init; }
+
+    /// <summary>Чернила попыток этой сессии (только память).</summary>
+    public required SessionInkMemory SessionInk { get; init; }
+
+    /// <summary>История подсказок.</summary>
+    public required HintHistory Hints { get; init; }
+
+    /// <summary>Статистика пауз.</summary>
+    public required PauseStats Pauses { get; init; }
+
+    /// <summary>Срез учебного плана.</summary>
+    public required CurriculumView Curriculum { get; init; }
+}
 
 /// <summary>Заготовка: срез знаний по целевым элементам задания (поля — T1.25).</summary>
 public sealed record KnowledgeView;

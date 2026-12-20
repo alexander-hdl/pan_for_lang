@@ -80,3 +80,7 @@ public sealed record ConfirmSpec(ImmutableArray<string> ItemKeys, bool RequirePi
 /// <summary>Результат подтверждения.</summary>
 /// <param name="Confirmed">Отметка по каждому пункту.</param>
 public sealed record ConfirmResponse(ImmutableArray<bool> Confirmed);
+
+/// <summary>Ответ «Дальше» (<c>None</c> в таблице §5.2): сценарий ждёт, пока ребёнок нажмёт кнопку.</summary>
+/// <param name="ShowAgainButton">Показывать также «Покажи ещё раз» (<c>IExerciseHost.ShowAgainRequested</c>).</param>
+public sealed record ContinueSpec(bool ShowAgainButton = false);

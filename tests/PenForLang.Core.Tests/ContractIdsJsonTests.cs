@@ -33,6 +33,18 @@ public class ContractIdsJsonTests
     }
 
     [Fact]
+    public void ItemId_DefaultCannotBeWritten_AndEmptyCannotBeRead()
+    {
+        // Симметрия: то, что нельзя прочитать, нельзя и записать.
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(default(ItemId), Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ItemId>("\"\"", Options));
+    }
+
+    [Fact]
+    public void Confidence_HasArchitectureValues() =>
+        Assert.Equal(["High", "Medium", "Low"], Enum.GetNames<Confidence>());
+
+    [Fact]
     public void ItemId_RejectsEmpty() => Assert.Throws<ArgumentException>(() => new ItemId(" "));
 
     [Fact]
