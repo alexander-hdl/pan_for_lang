@@ -18,6 +18,12 @@
     <ProjectReference Include="..\..\src\PenForLang.Core\PenForLang.Core.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Ink\PenForLang.Ink.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Glyphs\PenForLang.Glyphs.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Curriculum\PenForLang.Curriculum.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Learner\PenForLang.Learner.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Lesson\PenForLang.Lesson.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Reporting\PenForLang.Reporting.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Application\PenForLang.Application.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Infrastructure\PenForLang.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Evaluation\PenForLang.Evaluation.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Platform.Windows\PenForLang.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Wpf.Controls\PenForLang.Wpf.Controls.csproj" />

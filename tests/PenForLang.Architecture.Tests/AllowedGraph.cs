@@ -1,14 +1,16 @@
 namespace PenForLang.Architecture.Tests;
 
 /// <summary>
-/// Разрешённый граф прямых ссылок между проектами (R5, ARCHITECTURE.md §2.3), срез для вехи v0.
+/// Разрешённый граф прямых ссылок между проектами (R5, ARCHITECTURE.md §2.3): V0 плюс педагогическая сторона (T0.9a).
 /// Список — верхняя граница: проект вправе ссылаться на подмножество. Новый проект или новая ссылка
 /// требуют осознанной правки этого файла (и сверки с §2.3).
 /// </summary>
 /// <remarks>
-/// Отличия от §2.3, вызванные отсутствием проектов v1 (все помечены «v0»):
-/// Glyphs не ссылается на Curriculum; Evaluation ссылается на Ink и Glyphs напрямую (нет Evaluation.Abstractions);
-/// Platform.Windows не ссылается на Application; Testing не ссылается на Lesson.
+/// Остаётся отличие от §2.3, вызванное отсутствием <c>Evaluation.Abstractions</c> (T0.9b, помечено «до T0.9b»):
+/// Evaluation ссылается на Ink и Glyphs напрямую, а Learner и Lesson не ссылаются на оценщик вовсе
+/// (без Evaluation.Abstractions им нечего импортировать; ссылку на Evaluation R5 не разрешает намеренно).
+/// Ссылки Glyphs→Curriculum, Platform.Windows→Application, Testing→Lesson, App.Wpf→Infrastructure по §2.3 разрешены
+/// (верхняя граница), но проекты V0 их пока не используют.
 /// </remarks>
 public static class AllowedGraph
 {
@@ -19,16 +21,22 @@ public static class AllowedGraph
         {
             [Prefix + "Core"] = [],
             [Prefix + "Ink"] = [Prefix + "Core"],
-            [Prefix + "Glyphs"] = [Prefix + "Core"], // v0: без Curriculum
+            [Prefix + "Curriculum"] = [Prefix + "Core"],
+            [Prefix + "Glyphs"] = [Prefix + "Core", Prefix + "Curriculum"],
+            [Prefix + "Learner"] = [Prefix + "Core", Prefix + "Curriculum"], // до T0.9b: без Evaluation.Abstractions
+            [Prefix + "Lesson"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Learner"], // до T0.9b: без Evaluation.Abstractions
+            [Prefix + "Reporting"] = [Prefix + "Core", Prefix + "Learner", Prefix + "Glyphs"],
+            [Prefix + "Application"] = [Prefix + "Core", Prefix + "Lesson", Prefix + "Reporting"],
+            [Prefix + "Infrastructure"] = [Prefix + "Core", Prefix + "Application"],
             [Prefix + "Evaluation"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"], // v0: без Evaluation.Abstractions
-            [Prefix + "Platform.Windows"] = [Prefix + "Core", Prefix + "Ink"], // v0: без Application
+            [Prefix + "Platform.Windows"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Application"],
             [Prefix + "Wpf.Controls"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"],
             [Prefix + "App.Wpf"] =
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation",
-                Prefix + "Platform.Windows", Prefix + "Wpf.Controls",
+                Prefix + "Platform.Windows", Prefix + "Wpf.Controls", Prefix + "Infrastructure",
             ],
-            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation"],
+            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson"],
             [Prefix + "Tools.Cli"] =
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Testing",
