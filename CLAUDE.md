@@ -1,7 +1,7 @@
 # CLAUDE.md — правила для агентов-кодеров pan_for_lang
 
 Программа учит ребёнка писать английской прописью на перьевом дисплее. WPF, .NET 10, офлайн.
-Целевая ОС: Windows 10 22H2 (основная), Windows 11 позже (ARCHITECTURE.md v1.2, ADR-001).
+Целевые ОС: Windows 10 22H2 и Windows 11 — обе поддерживаются (ARCHITECTURE.md ADR-001).
 
 Документы: [docs/METHODOLOGY.md](docs/METHODOLOGY.md) (что делаем и зачем),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (как; план задач — §12). `docs/` не правь без поручения.
