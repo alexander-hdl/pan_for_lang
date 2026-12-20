@@ -1,10 +1,11 @@
 # Архитектура pan_for_lang
 
-*Версия 1.2.3, 2026-12-20. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2» в конце.*
+*Версия 1.3.0, 2026-12-21. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2», относительно v1.2.3 (методика v1.3, трек словаря) — в разделе «Изменения v1.3» в конце.*
 
 **Входы:**
-- [METHODOLOGY.md](METHODOLOGY.md) **v1.2** — функциональные требования. Ссылки вида «М §8.5», «М FR-1», «М D26».
+- [METHODOLOGY.md](METHODOLOGY.md) **v1.3** — функциональные требования. Ссылки вида «М §8.5», «М FR-1», «М D26».
 - [03 Техника](research/03-tech-stack-pen-input.md) — ссылки вида «03 §4.5.3».
+- [План и обзоры запоминания слов](research/vocab/00-plan.md) (обзоры V01–V07 в `research/vocab/`) — ссылки вида «V00 §…», «V02 §6» (v1.3).
 - [04 Согласование с УМК Верещагиной](research/04-school-alignment-vereshchagina.md) — британское произношение, транскрипция, школа (v1.2).
 - Ревью: [архитектуры](reviews/ARCHITECTURE-review.md) (A01–A34) и [методики](reviews/METHODOLOGY-review.md) (R01–R42).
 
@@ -55,12 +56,13 @@
    - Сырые траектории сохраняются только с согласия родителя (по умолчанию выключено). Без согласия они живут в памяти текущей сессии.
    - В БД пишутся производные метрики. Дашборд рисует ошибки на эталоне.
    - Единственное исключение — **миниатюра собственного написания** для коллекции слов: упрощённая векторная линия без времени и давления. Удаляется вместе с профилем (ADR-023).
-8. **Модель знаний по методике v1.1:**
-   - головные карточки: буква, заглавная, соединение, диграф, ≤ 20 активных слов;
+8. **Модель знаний по методике v1.1 (+ трек словаря v1.3):**
+   - головные карточки: буква, заглавная, соединение, диграф; у слова две — написание `write:word` и значение `recall:meaning>word` (М §14.4); ≤ 20 активных слов (считаются по карточке написания);
    - неявное зачисление через слова: диктант — по двум осям, копирование — только по исполнению;
    - нагрузка: «> 6 отдельных заданий повторения, или > 10 отложенных слов, или `success_20` < 75%» — новое не вводится;
    - скользящие шлюзы; календарь подчинён шлюзам;
    - итоговая проверка — по событию, продление до недели 16.
+   - трек словаря (М §14) не добавляет сборок: всё в `Curriculum`, `Learner`, `Lesson`, `App.Wpf`; граф зависимостей §2.3 и правила R1–R5 не меняются.
 
    Симулятор курса («виртуальные ученики») прогоняет 12–16 недель без UI в CI.
 9. **Каждая задача плана — одна сессия агента-кодера** с явными зависимостями и автоматически проверяемыми критериями готовности. Работу человека (железо, разметка, ревью форм) помечают метки `needs-human` / `needs-hardware`. Golden-снимки оценщика принимает только оркестратор или человек.
@@ -91,6 +93,7 @@
 - 26 строчных, 26 заглавных, 9 семейств соединений, 5 диграфов;
 - слова, фразы, мини-тексты, диктант;
 - различение гласных (E32), алфавит по порядку (E33), спринты;
+- трек словаря (М §14): знакомство со словом E37, звук → картинка E38, картинка → слово прописью E39, карточка звука E40, ассоциация E41, мини-сессия слов;
 - бумажные задания: тренировка E34, проекты E35, проверки E27 — PDF и чек-лист;
 - несколько профилей, родительский режим с PIN, дашборд;
 - интерфейс RU/EN;
@@ -236,7 +239,7 @@ pan_for_lang/
 | 5 | `PenForLang.Evaluation` | net10.0 | реализация (§6): предобработка, нормализация, отложенные штрихи и исправления, DTW по цели с альтернативами соединений, локальная переоценка гипотез, изолированная буква, метрики частей, беглость, графемы, `form`, уверенность, живой монитор | Evaluation.Abstractions, Glyphs | `HandwritingEvaluator`, `TargetAligner`, `HypothesisScorer`, `IsolatedLetterEvaluator`, `PartScorers`, `FluencyAnalyzer` | — |
 | 6 | `PenForLang.Curriculum` | net10.0 | контент-пакет: блоки, порядок букв, семейства JF по неделям, заглавные группы, слова с графемами и сложностью, фразы, мини-тексты, рифмы, ловушки, правила гипотез, наборы гласных; порт `IWordAnalyzer` | Core | `ContentPack`, `Block`, `WordEntry`, `TrapTable`, `HypothesisRules`, `IWordAnalyzer` | — |
 | 7 | `PenForLang.Learner` | net10.0 | модель знаний (М §8):<br>• головные и пассивные карточки, Leitner, исход по двум осям, мягкие процессные ошибки;<br>• `AttemptFactsBuilder` и неявное зачисление;<br>• правила статусов, опоры, цикла исправления, шлюзов, календаря — C#-классы с числами из JSON;<br>• сводные показатели и алерты | Curriculum, Evaluation.Abstractions | `AttemptContext`, `AttemptFacts`, `KnowledgeSnapshot`, `KnowledgeUpdater`, `LetterStatusRule`, `RepairCycleMachine`, `BlockGate`, `CourseCalendar`, `MetricsAggregator` | — |
-| 8 | `PenForLang.Lesson` | net10.0 | урок, три пространства имён:<br>• `Lesson.Exercises` — примитивы, `IExerciseHost`, сценарии 37 упражнений, `CompletionPolicy`;<br>• `Lesson.Feedback` — одна подсказка, частота, похвала, живые подсказки;<br>• `Lesson.Session` — планировщик, рантайм-адаптация, первое знакомство, итоговая проверка, учёт времени письма | Learner, Ink, Evaluation.Abstractions | `IExerciseScenario`, `IExerciseHost`, `TaskSpec`, `FeedbackPlanner`, `SessionPlanner`, `SessionRuntime`, `FinalCheckPlanner` | — |
+| 8 | `PenForLang.Lesson` | net10.0 | урок, три пространства имён:<br>• `Lesson.Exercises` — примитивы, `IExerciseHost`, сценарии упражнений (42 кода: E01–E41 и E14a), `CompletionPolicy`;<br>• `Lesson.Feedback` — одна подсказка, частота, похвала, живые подсказки;<br>• `Lesson.Session` — планировщик, рантайм-адаптация, первое знакомство, итоговая проверка, учёт времени письма | Learner, Ink, Evaluation.Abstractions | `IExerciseScenario`, `IExerciseHost`, `TaskSpec`, `FeedbackPlanner`, `SessionPlanner`, `SessionRuntime`, `FinalCheckPlanner` | — |
 | 9 | `PenForLang.Reporting` | net10.0 | дашборд (DTO), рекомендации, модель листов `WorksheetDocument` (все виды М §9.5), SVG-рендер листов, отчёт об овладении | Learner, Glyphs | `DashboardBuilder`, `WorksheetBuilder`, `WorksheetDocument`, `SvgWorksheetRenderer` | — |
 | 10 | `PenForLang.Application` | net10.0 | прикладные сценарии и порты:<br>• хранение, аудио, PDF, диспетчер UI;<br>• `LocaleCatalog` (JSON-строки), `AudioCatalog`;<br>• оркестрация урока, диагностики, бумажных заданий, записи с согласием, экспорта | Lesson, Reporting | `LessonService`, `DiagnosticService`, `PaperService`, `RecordingService`, `DashboardService`, `I*Repository`, `IAudioService`, `IPdfRenderer`, `IUiDispatcher` | — |
 | 11 | `PenForLang.Infrastructure` | net10.0 | SQLite: схема, миграции, репозитории, резервные копии; `FileContentSource`; экспорт и импорт ZIP; хеш PIN; `PdfWorksheetRenderer` | Application | `SqliteDb`, `MigrationRunner`, `*Repository`, `FileContentSource`, `PdfWorksheetRenderer` | Microsoft.Data.Sqlite (MIT), SQLitePCLRaw (Apache-2.0), Dapper (Apache-2.0), PDFsharp 6.2.x (MIT, есть `net10.0` [проверено в ревью, A31]) |
@@ -661,13 +664,13 @@ content/styles/zaner-bloser/
 
 ### 3.3. Контент-пакет
 
-Каталог `content/packs/<packId>/`. Пакет ссылается на стили по id и не содержит геометрии. Состав — по М v1.2.
+Каталог `content/packs/<packId>/`. Пакет ссылается на стили по id и не содержит геометрии. Состав — по М v1.3 (трек словаря, §14).
 
 ```
 content/packs/core-en-ru/
 ├─ pack.json            # id, версия, уровень, языки, стили, акцент en-GB (+ доступные аудио-наборы), список файлов
 ├─ blocks.json          # блоки: буквы (тег friend/trap), соединения, диграфы, heart words, заглавные группы ZB
-├─ words/block-01.json …# слова: графемы, перевод, темы, сложность, аудио, картинка
+├─ words/block-01.json …# слова: графемы, перевод, темы, сложность, аудио, картинки, фразы-примеры, ассоциация
 ├─ phrases.json         # фразы-рамки и предложения
 ├─ texts.json           # мини-тексты E36: 3–5 предложений + вопросы с картинками
 ├─ families.json        # рифмы (неделя 8+), мини-урок nk
@@ -676,10 +679,11 @@ content/packs/core-en-ru/
 ├─ hypotheses.json      # правила гипотез диктанта (М FR-1)
 ├─ spellings.json       # фонема → допустимые графемы (c/k/ck …) для класса L5; варианты UK/US (mum/mom, colour/color) для Var
 ├─ themes.json          # темы для выбора ребёнка
+├─ sound-cards.json    # карточки звука E40: рисунок, запись звука, ключ подписи (М §14.7; стартовый набор — Q7)
 ├─ diagnostics.json     # батареи E30: week0, week6, week12
 ├─ final-check.json     # состав итоговой проверки: 3 сессии, 20 слов, 6 предложений, алфавит без полоски, бумага, копирование на время
 ├─ worksheets.json      # виды листов: practice (E34), project (E35), check (E27 short/extended), readerChoice, teacherMemo (М прил. D)
-└─ media.json           # слово → картинка + метаданные источника и лицензии (§3.3.1)
+└─ media.json           # файл → слово, ассоциация или карточка звука (поле role) + метаданные источника и лицензии (§3.3.1)
 ```
 
 **`pack.json`**:
@@ -688,7 +692,7 @@ content/packs/core-en-ru/
 {
   "schema": "pfl.pack/1",
   "id": "core-en-ru",
-  "version": "1.2.0",
+  "version": "1.3.0",                           // смена формата слова (`image` → `images`, новые поля) повышает версию пакета (v1.3)
   "level": 1,                                   // уровень 2 — отдельный пакет с "requires": ["core-en-ru>=1.1"]
   "targetLanguage": "en",
   "supportLanguages": ["ru"],
@@ -697,7 +701,7 @@ content/packs/core-en-ru/
   "styles": { "teach": "zaner-bloser", "print": "zaner-bloser-print", "confusers": ["ru-propis"] },
   "requires": [],
   "files": ["blocks.json", "words/*.json", "phrases.json", "texts.json", "families.json", "vowels.json", "traps.json",
-            "hypotheses.json", "spellings.json", "themes.json", "diagnostics.json", "final-check.json", "worksheets.json", "media.json"]
+            "hypotheses.json", "spellings.json", "themes.json", "diagnostics.json", "final-check.json", "worksheets.json", "sound-cards.json", "media.json"]
 }
 ```
 
@@ -732,13 +736,24 @@ content/packs/core-en-ru/
   "graphemes": [ { "g": "c", "at": [0], "ph": "k" }, { "g": "a", "at": [1], "ph": "æ" }, { "g": "t", "at": [2], "ph": "t" } ],
   "block": "B2", "translation": { "ru": "кошка" }, "themes": ["animals"], "heart": false,
   "complexity": "CVC",                          // М прил. A v1.1: VC/CVC/CVCC/CCVC/CCVCC (R19); валидатор сверяет с графемами
-  "audio": ["word/cat#v1", "word/cat#v2"], "image": "media/words/cat.svg",
+  "audio": ["word/cat#v1", "word/cat#v2"],
+  "images": ["media/words/cat.svg", "media/words/cat-2.svg"],     // v1.3: массив 0–3 путей; заменяет `image`
+  "examples": [ { "en": "The cat sat.", "audio": "phrase/cat-1#v1" }, { "en": "A cat on a mat.", "audio": "phrase/cat-2#v1" } ],   // v1.3
+  "mnemonic": null,                             // v1.3: null или { "image": "media/mnemonic/cat.svg", "ru": "…" } — ассоциация E41
   "minimalPairs": ["sat"], "vowelSet": "aeiou-cat", "readingTwinRu": null, "dictation": true   // seven: dictation=false (только чтение)
 }
 ```
 
 - `graphemes[].at` — индексы букв графемы. Так выражаются разделённые диграфы уровня 2: `cake` → `{ "g": "a_e", "at": [1, 3] }`.
 - Буквы, пары, семейства JF и ожидаемые отрывы слова вычисляет `IWordAnalyzer` (реализация в `Glyphs`) по стилю профиля (A14). Планировщик получает их через порт, вручную они не задаются.
+
+**Поля слова для трека словаря (v1.3, проектное решение; М §14).**
+- `images` — массив путей (0–3). Правило М #48 и §14.5 п.5: к статусу «освоено» слово встречается минимум в **2 разных фразах или картинках**; поэтому `images` и `examples` вместе дают ≥ 2 контекста. Пустой `images` = «нет удачной картинки»: М §14.2 п.3 — «для слов без удачной картинки перевод и фраза-пример главные». Как такое слово ведёт себя в E38/E39 (где картинка — стимул), методика не определяет — **уточнить**; до решения `pfl validate` предупреждает о слове с пустым `images`, включённом в трек.
+- `examples` — массив фраз `{ "en", "audio": "phrase/<id>#vN" }`; число — по #48 (≥ 2 контекста вместе с картинками); верхняя граница 3 — инженерная, не из М.
+- `mnemonic` — `null` или `{ "image", "ru" }`: ассоциация E41 (М §14.6) — готовая картинка-сцена и одна русская фраза. Это **данные пакета, не строка локализации** (§8.2).
+- Категория для правила «не больше одного слова из категории» (М #46, D57) и для дистракторов E38 («не из той же категории», М E38) — существующее поле `themes`; нового поля нет.
+- `sound-cards.json` (новый файл): `{ "id", "graphemes", "phoneme", "illustration", "audio", "captionKey" }`; стартовый набор — М §14.7 и Q7: th (/θ/, /ð/), w, ng, r, h; ключ подписи `captionKey` — строка локали.
+- `media.json` теперь — **запись на файл** с полем `role`: `word | mnemonic | sound-card`.
 
 **`traps.json`** (фрагмент; М прил. B v1.1):
 
@@ -810,7 +825,7 @@ content/packs/core-en-ru/
 
 #### 3.3.1. Картинки к словам (авторинг; ADR-025)
 
-Картинка к слову (М §2 #30: показывается после попытки прочитать) — файл в контент-пакете. В рантайме картинки только читаются из `content/media/`, сети нет.
+Картинки пакета — к слову (`images`), ассоциации E41 (`mnemonic.image`) и карточке звука E40 (`illustration`) — файлы контент-пакета. В E14 картинка к слову показывается после ответа (М §2 #30); в E37–E39 картинка — стимул или вопрос (#30 в v1.3, #42). В рантайме картинки только читаются из `content/media/`, сети нет.
 
 **Два способа добавить картинку** (оба — на этапе авторинга, вне устройства ребёнка):
 1. **Вручную.** Родитель или автор контента кладёт свой файл: `pfl images add <wordId> <file> --source "<откуда>" --license "<лицензия или own>"`.
@@ -823,15 +838,23 @@ content/packs/core-en-ru/
 - **Метаданные источника** обязательны и пишутся в `media.json` пакета:
 
 ```jsonc
-{ "word": "cat", "file": "media/words/cat.png", "sha256": "…",
+{ "file": "media/words/cat.png", "role": "word", "word": "cat", "sha256": "…",   // role: word | mnemonic | sound-card; для sound-card вместо word — "soundCard": "<id>"
   "origin": "perplexity-search",                 // perplexity-search | manual
   "sourcePage": "https://…", "imageUrl": "https://…", "query": "cartoon picture of a cat, plain background",
   "license": "unknown",                          // CC0 | CC-BY-4.0 | own | unknown …; unknown допустим только для личного использования семьи
   "attribution": null, "retrievedOn": "2026-10-13", "pickedBy": "human" }
 ```
 
-- `pfl validate` (офлайн) проверяет: у каждого слова пакета есть картинка или явная пометка `"image": null`; файл существует и совпадает по `sha256`; запись `media.json` содержит `origin`, `sourcePage` (для `perplexity-search`), `license`, `retrievedOn`. Картинки с `license: "unknown"` перечисляются в отчёте — для передачи за пределы семьи их нужно заменить (риск K16).
+- `pfl validate` (офлайн) проверяет: у каждого слова пакета есть хотя бы одна картинка или явная пометка `"images": []` (предупреждение, если слово с пустым `images` включено в трек); каждый путь из `images`, `mnemonic.image` и `sound-cards.json` описан в `media.json` ровно одной записью (по файлу); у слов трека `images` вместе с `examples` дают ≥ 2 контекста (М #48); файл существует и совпадает по `sha256`; запись `media.json` содержит `origin`, `sourcePage` (для `perplexity-search`), `license`, `retrievedOn`. Картинки с `license: "unknown"` перечисляются в отчёте — для передачи за пределы семьи их нужно заменить (риск K16).
 - Атрибуции картинок с CC BY выводятся в «О программе» (T4.7).
+
+**Объём картинок (v1.3; расчёт проектный).**
+- Оценка v1.2 (ADR-025): ≈ 250 слов × 1 картинка = ≈ 250 файлов.
+- По правилу М #48 (≥ 2 контекста; картинки или фразы): верхняя оценка ≈ 250 × 2 = ≈ 500 файлов; если часть контекстов — фразы `examples`, файлов меньше.
+- Слов трека за 12 недель — ≈ 105 (М §14.8, симуляция §8.3): ≈ 105 × 2 = ≈ 210 файлов — нижняя оценка. Сколько слов приложения А М участвует в E37–E39, не определено — **уточнить** при наполнении (T1.15).
+- Сцены E41: по одной на слово с тремя ошибками значения (М §14.6); число заранее неизвестно, ≤ числа слов.
+- Рисунки E40: 5 звуков (М Q7) × 2–3 ключевых кадра (М E40) = 10–15 рисунков, собственные, плоские.
+- Ручной отбор картинок человеком (T3.8, T3.16) — узкое место: риск K18 (§13.1).
 
 ### 3.4. Формат лога пера `pfl.penlog/1`
 
@@ -930,14 +953,14 @@ CREATE TABLE item_state (profile_id INTEGER NOT NULL REFERENCES profiles(id) ON 
   flags_json TEXT, PRIMARY KEY (profile_id, item_id));
 
 CREATE TABLE card_state (profile_id INTEGER NOT NULL, item_id TEXT NOT NULL,
-  card_kind TEXT NOT NULL,               -- головные: write:sound>cursive | write:capital | write:join | write:sound>digraph | write:word
+  card_kind TEXT NOT NULL,               -- головные: write:sound>cursive | write:capital | write:join | write:sound>digraph | write:word | recall:meaning>word (v1.3, значение слова: box 0–8; коробки 7 и 8 — только у неё, М §8.3, D56)
   box INTEGER NOT NULL, due_on TEXT NOT NULL, trap_boost_active INTEGER NOT NULL, lapses INTEGER NOT NULL DEFAULT 0,
   last_outcome TEXT, last_advanced_on TEXT,                                 -- не чаще одного продвижения в день (неявное зачисление)
-  word_pool TEXT,                        -- для слов: active (≤ 20) | pool
+  word_pool TEXT,                        -- только у write:word: active (≤ 20) | pool; у recall:meaning>word всегда NULL (М §14.4)
   PRIMARY KEY (profile_id, item_id, card_kind),
   FOREIGN KEY (profile_id, item_id) REFERENCES item_state(profile_id, item_id) ON DELETE CASCADE);
 CREATE INDEX ix_cards_due ON card_state(profile_id, due_on);
-  -- пассивные задания (write:print>cursive, write:name>cursive, read:cursive, read:grapheme>sound, read:word, write:phrase)
+  -- пассивные задания (write:print>cursive, write:name>cursive, read:cursive, read:grapheme>sound, read:word, listen:word>picture (E38, v1.3), write:phrase)
   -- расписания не имеют: выборка по ошибкам и давности из attempts (М §8.1)
 
 CREATE TABLE practice_days (profile_id INTEGER NOT NULL, item_id TEXT NOT NULL, local_date TEXT NOT NULL,
@@ -990,6 +1013,14 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
   file_path TEXT NOT NULL, created_at TEXT NOT NULL);                       -- полные penlog в recordings/
 ```
 
+**Трек словаря (v1.3): новых таблиц и колонок нет, версия схемы не меняется** (ADR-027).
+- `card_state`: вторая строка слова с `card_kind = recall:meaning>word` (PK уже включает `card_kind`). `box` 0–8; 7 и 8 (60 и 120 дней) — только у неё (М §8.3, D56).
+- `word_pool` относится только к карточке `write:word`; у карточки значения он NULL. Расписание карточки значения действует всегда, в том числе когда слово в пуле (до коробки 8), и в лимит 20 не входит (М §14.4, уточнение к D31). Слово уходит из активных, когда **обе** карточки в коробке ≥ 3.
+- E39 пишет одну строку `attempts` с `card_kind = recall:meaning>word`: исход — по значению, оси выбора и исполнения — как у диктанта. Если написание оценено, добавляется вторая строка `card_kind = write:word`, `implicit = 1` — тем же механизмом неявного зачисления, что у диктанта (§4.3, колонка `implicit`); правила «только готовые карточки, раз в день» прежние.
+- «Не помню» — одна строка `outcome = wrong` с `card_kind = recall:meaning>word`, без оценки написания и без неявной строки; в `completion` пишется новое значение `giveUp` (проектное решение; прежние значения определяются `CompletionKind`, §5.3).
+- Интересы ребёнка для генератора фраз (М §14.5 п.6) — ключ `interest_themes` в существующей `profile_settings`.
+- Тип орфографической ошибки в БД не хранится: §6.4.14.
+
 **Миграции.**
 - Файлы `src/PenForLang.Infrastructure/Migrations/V{NNNN}__{name}.sql` встроены как ресурсы. Только вперёд, с контрольными суммами (изменённый задним числом файл — ошибка).
 - Перед применением — копия `backups/data.v{old}.{timestamp}.db` через SQLite backup API. Каждая миграция — в своей транзакции, затем обновляется `PRAGMA user_version`.
@@ -1010,9 +1041,9 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 | Файл | Содержимое | Потребитель |
 |---|---|---|
 | `thresholds.json` | пороги М §8.5: процесс, `form`, латентность, завершение FR-4, нагрузка и новое, активные слова, новое за сессию, окно успеха, ловушки, усталость, тревоги, наклон для левшей, `processErrorsHard`, потолок занятия, пауза E28 | Learner, Lesson |
-| `learner.json` | числа статусов (М §8.2), карточек и неявного зачисления (М §8.1), опоры (М §4.1), цикла исправления (М §4.5) | Learner |
+| `learner.json` | числа статусов (М §8.2), карточек и неявного зачисления (М §8.1), коробок Leitner (М §8.3), опоры (М §4.1), цикла исправления (М §4.5), трека словаря (М §14) | Learner |
 | `course.json` | числа шлюзов (М §8.6), календаря, сокращённого трека, итоговой проверки и продления (М §8.7) | Learner, Lesson |
-| `scheduler.json` | структура занятий regular/practice/check/final, длительности заданий (М §6.1), веса покрытия, правила перемешивания | Lesson |
+| `scheduler.json` | структура занятий regular/practice/check/final, длительности заданий (М §6.1; E37 — 30 с, E38 — 10 с, E39 — 45 с, E40 — 30 с; у E41 в М длительности нет — уточнить), замены в блоках 3 и 4 (E37 вместо E15, E38 вместо части E14, до 2 из 5 слов диктанта картинкой, М §14.8), веса покрытия, правила перемешивания | Lesson |
 | `scoring.json` | оценщик: ресэмплинг, веса стоимости, полоса по x, штрафы альтернатив, окна и пороги гипотез, кусочно-линейные функции метрик, веса `form`, допуски, `deferred.acceptTiming`, уверенность, беглость | Evaluation |
 | `errors.json` | каталог кодов: приоритет, класс, ось, стоповость по режиму и контексту, ключ фразы | Lesson.Feedback, Learner |
 | `feedback.json` | частота по статусам, перегрузка, смена способа при повторе, похвала, политика `D4` | Lesson.Feedback |
@@ -1033,6 +1064,9 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 | завершение попытки | `thresholds.json → completion.*` |
 | процессные ошибки жёсткие или мягкие | `thresholds.json → processErrorsHard` (имя как в М FR-7) |
 | окно заглавных | `learner.json → status.capital.processWindow` |
+| до 2 новых слов за занятие | `thresholds.json → activeWords.newPerSessionMax` (М §14.8) |
+| просроченные карточки значения | `thresholds.json → loadAndNew.maxOverdueMeaningCards` (М §8.5) |
+| интервалы коробок Leitner | `learner.json → leitner` (М §8.3) |
 
 `pfl validate` проверяет, что каждый ключ задан ровно в одном файле и что все ключи, на которые ссылается код (`ConfigKeys.*`), существуют.
 
@@ -1071,8 +1105,8 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
                "memoryDelaysMs": [1000, 3000, 6000, 10000] },
   "successWindow": { "size": 20, "easeBelow": 0.70, "hardenAbove": 0.92, "clustersFrom": 0.85 },
   "trapIntervalMultiplier": { "factor": 0.5, "untilBox": 4 },
-  "loadAndNew": { "maxSeparateReviewTasks": 6, "maxDeferredWords": 10, "minSuccess20": 0.75 },    // замена правила 40% (М §8.3)
-  "activeWords": { "max": 20, "refillIfDeferredAtMost": 3, "newPerSessionMax": 2 },
+  "loadAndNew": { "maxSeparateReviewTasks": 6, "maxDeferredWords": 10, "minSuccess20": 0.75, "maxOverdueMeaningCards": 6 },   // maxOverdueMeaningCards — М §8.5: > 6 просроченных карточек значения — новые слова не вводятся;    // замена правила 40% (М §8.3)
+  "activeWords": { "max": 20, "refillIfDeferredAtMost": 3, "newPerSessionMax": 2 }   /* единственный владелец «до 2 новых слов» (М §14.8); в learner.json → vocab не дублируется */,
   "newPerSession": { "letters": 1, "lettersIfFriend": 2, "digraphPlusCapital": true, "capitalsSameGroup": 2, "joinFamilies": 1 },
   "xscriptAlarm": { "rate": 0.15, "minOccurrences": 10, "afterDays": 14 },
   "vowelAlarm": { "rate": 0.20, "afterNominalWeek": 5 },
@@ -1094,11 +1128,37 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
     "automated": { "sprintsInRow": 2, "minForm": 0.60 },
     "capital":   { "isolatedCorrect": 2, "distinctDays": 2, "phraseStartUses": 2, "processWindow": 10, "processShare": 0.80, "minForm": 0.65 },
     "joinFamily":{ "correctInstances": 5, "distinctPairs": 3, "distinctDays": 2, "jf9": { "correctInstances": 3, "distinctPairs": 2 } },
-    "word":      { "correctDictations": 2, "distinctDays": 2, "extraLiftsAllowed": 1, "leaveActiveAtBox": 3 },
+    "word":      { "correctDictations": 2, "distinctDays": 2, "extraLiftsAllowed": 1, "leaveActiveAtBox": 3, "meaningBox": 3 },   // v1.3: leaveActiveAtBox — для обеих карточек слова; meaningBox — «освоено по значению» (М §14.1, §14.4)
     "demote":    { "masteredToFamiliarStopErrorsInRow": 2 }
   },
   "implicitCredit": { "dictationAxes": ["selection", "execution"], "copyAxes": ["execution"],
-                      "onlyIfDue": true, "maxAdvancesPerDay": 1, "paperChangesBoxes": false },
+                      "onlyIfDue": true, "maxAdvancesPerDay": 1, "paperChangesBoxes": false,
+                      "meaningRecall": { "axes": ["selection", "execution"], "alsoCredits": "write:word" },   // v1.3: E39 (М §8.1, §14.4)
+                      "encounterCopy": { "axes": ["execution"] } },                                         // копия в E37 — как E15
+  "leitner": {                                                    // М §8.3; v1.3: коробки 7–8 только у recall:meaning>word (D56)
+    "box0": { "requeueAfterTasks": [2, 4], "alsoAtSessionEnd": true },
+    "box1": "nextSession",
+    "intervalsDays": { "2": 2, "3": 4, "4": 8, "5": 16, "6": 30 },   // 6 — «30 дней и более» (М §8.3)
+    "meaningExtraIntervalsDays": { "7": 60, "8": 120 },
+    "meaningLapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 }     // М §14.4
+  },
+  "vocab": {                                                      // М §14; всё — [Э], если не оговорено
+    "newPerWeekMax": 10,                  // §14.8 (до 2 за занятие — thresholds.activeWords.newPerSessionMax)
+    "newPerSessionInC3": 1,               // §14.8
+    "maxNewPerTheme": 1,                  // #46, D57; категория = themes слова
+    "minTasksBetweenE37AndE38": 3,        // §14.3
+    "e38Options": [3, 4],                 // E38
+    "stage2HintLetters": [1, 2],          // §14.3: первые 1–2 буквы
+    "correctGraphemeShare": 0.5,          // §14.4: верна хотя бы половина графем
+    "requeueAfterTasks": [2, 4],          // §14.4, §8.4 п.8
+    "meaningErrorsToMnemonic": 3,         // §14.6, D55; E41 не чаще 1 за занятие
+    "soundCard": { "afterErrorsInRow": 2 },                         // E40: после 2 ошибок подряд в E32 или E17 на звуке
+    "dictationSlots": 5, "dictationPictureSlotsMax": 2,             // §14.8
+    "minContextsForMastery": 2,           // #48, §14.5 п.5: фразы или картинки
+    "miniSessionMinutes": 5,              // §14.8
+    "delayedCheck": { "weeks": [6, 12], "recentWords": 10, "recentAgeWeeks": [1, 2], "olderWords": 10, "olderAgeWeeks": 4 },   // §14.9
+    "voices": { "encounter": "fixed", "dictation": "rotate", "soundDiscrimination": "rotate" }   // D54; E38 и повторы E39 — М не уточняет
+  },
   "repairCycle": { "triggerSessionsWithProcessError": 2, "speedCheckAfterDays": 2, "flagAfterCycles": 3 },
   "idealLearnerCheck": { "masteredWithinSessions": 4, "block1WithinSessions": 7 }   // проверка симуляции (М §12.1)
 }
@@ -1369,6 +1429,8 @@ sequenceDiagram
 
 Неявное зачисление (М §8.1): диктант зачисляет обе оси; копирование (E15, E21) — только ось исполнения; коробка меняется, только если карточка готова, и не чаще раза в день.
 
+**Слова диктанта картинкой (v1.3).** До 2 слов из 5 (М §14.8) вместо `PlayAudio` получают `ShowImage(asPrompt)` и перевод — это E39 (`recall:meaning>word`); порядок выдачи — §4.11. Оценка — тот же режим `Dictation` с целью-словом; исход по написанию — как у E16 и засчитывается `write:word`.
+
 ### 4.4. Диагностика (неделя 0, E30)
 
 ```mermaid
@@ -1392,6 +1454,8 @@ flowchart TD
 Отдельного трека печатной коррекции нет (М D38). E29 запускается, только если родитель включил его в настройках.
 
 Без согласия на запись чернила печатных букв из диагностики не сохраняются. Поэтому экран E06 при флаге «печатная привычка» показывает **иллюстрацию типичной печатной траектории** на эталоне печатного стиля: старт снизу, овал по часовой стрелке. Свою печатную букву ребёнок видит, только если запись включена (открытый вопрос §13.2, В2).
+
+**Отложенная проверка значения (v1.3; М §14.9).** В батареи `week6` и `week12` (`diagnostics.json`) входят 10 слов, введённых 1–2 недели назад, и 10 слов, введённых 4 недели назад и раньше: E39 без подсказок и без обратной связи (`FeedbackPolicy None`). Метрики `meaning_recall_1w`, `meaning_recall_4w` пишутся в `diagnostics.results_json`, новой таблицы нет.
 
 ### 4.5. Бумажные задания недели (E34/E35, E27)
 
@@ -1481,6 +1545,24 @@ stateDiagram-v2
 
 `WritingTimeTracker` в `SessionRuntime` суммирует время, когда перо опущено или пауза между штрихами < 2 с. Когда набирается 5–7 минут (`thresholds.session.writingPauseEveryMin`; точка внутри интервала выбирается по seed), следующим заданием вставляется E28. Обычно это 1–2 раза за занятие. Потолок занятия — 20 минут: планировщик урезает план, а не продлевает занятие.
 
+### 4.11. Трек словаря: знакомство и вспоминание (`WordEncounterPlan`, Lesson.Session; М §14)
+
+В сессии, где вводится слово, планировщик:
+1. Выбирает до 2 новых слов (`activeWords.newPerSessionMax`; в С3 — 1; не больше `vocab.newPerWeekMax` в неделю). Допуск — как к диктанту (М §8.4 п.5). Не больше одного слова из одной `themes`-категории; похожие по написанию — не в одном занятии (М §14.5 п.3–4). Если просроченных карточек значения больше `loadAndNew.maxOverdueMeaningCards`, новых слов нет (М §8.5).
+2. В блок 3 ставит E37 (`TaskSpec.Scenario = FirstEncounter`): звук ×2 одним диктором (`fixed`) → картинка → перевод → печатное слово и анимация → «вслух» (не проверяется, микрофона нет) → одна копия (ось исполнения). Создаёт карточки `write:word` и `recall:meaning>word` (коробка 0).
+3. Ставит E38 (ступень 1) в тот же день, не раньше чем через `vocab.minTasksBetweenE37AndE38` заданий. Верный ответ открывает ступень 2.
+4. Со следующего занятия — E39 с первыми 1–2 буквами (ступень 2) в блоке 4; верный ответ — ступень 3 (E39 без подсказки) с занятия после; ошибка — ответ и возврат на ступень 1 (М §14.3). Дальше E39 — головная карточка значения по `leitner`.
+5. При ошибке значения сценарий возвращает `FollowUpAction.Requeue(2–4)` и политику `RevealAnswer` (слово и его звук); карточка значения — в коробку 1 (из 4–8 — в 2), `write:word` не меняется (М §14.4).
+
+Порядок выдачи мест E39 (≤ 2 из 5, М §14.8): вчерашние ошибки значения → просроченные карточки значения активных слов → слова пула.
+
+Дополнительно:
+- E41 — после `vocab.meaningErrorsToMnemonic` (3) ошибок значения, не чаще раза за занятие, сразу следом E39 (М §14.6).
+- E40 — при первом слове с трудным звуком, по кнопке «Как сказать?» и после 2 ошибок подряд в E32 или E17 на звуке; занимает место E32 (М §14.7–14.8).
+- Мини-сессия слов — `SessionKind.Mini`, 5 минут, только E38 и E39 из очереди.
+
+Проверка — сценарные тесты `WordEncounterPlan` на фикстуре `pack-mini` и симуляция §10.6.
+
 ---
 
 ## 5. Движок упражнений
@@ -1509,10 +1591,10 @@ stateDiagram-v2
 |---|---|---|
 | `AnimateModel` | цель (буква, пара, слово), стиль, стрелки, номера, словесная метка (текст), выделение соединения, замедление | `GlyphAnimator` |
 | `ShowModel` | цель, позиция (`aboveLine` — над строкой, М §4.1; `underPen` — обводка; `flash` — показ и скрытие), длительность, вид | `GuidesLayer` + статический рендер |
-| `ShowPrinted` | буква, графема, слово, фраза или список в печатном стиле; виден ли во время письма | `StyledTextBlock` |
+| `ShowPrinted` | буква, графема, слово, фраза или список в печатном стиле; виден ли во время письма; необязательно — только первые n букв (E39, ступень 2; часть стимула, `hint_used` не ставит, v1.3) | `StyledTextBlock` |
 | `ShowText` | мини-текст E36 (3–5 предложений), печатный стиль, разбивка на строки (A02) | `StyledTextBlock` (многострочный) |
-| `PlayAudio` | ключ или ключи, ротация голосов по seed, кнопка «ещё раз» | `IAudioService` |
-| `ShowImage` | картинка; когда показать (`afterAnswer`) | `Image` |
+| `PlayAudio` | ключ или ключи, политика голоса `rotate` (по seed, по умолчанию) или `fixed` (один диктор, E37; v1.3, D54), кнопка «ещё раз» | `IAudioService` |
+| `ShowImage` | картинка; когда показать: `asPrompt` (стимул или вопрос, E37–E39; v1.3) или `afterAnswer` (E14); необязательная подпись — перевод | `Image` |
 | `ShowContrast` | перечёркнутая русская буква (глиф `ru-propis`) + латинская + звук | `GlyphAnimator` × 2 |
 | `ReplayInk` | попытка ребёнка **из текущей сессии**, замедление, рядом анимация эталона, подсветка расхождений; без согласия — только чернила этой сессии | `InkReplayView`, `OverlayCompareView` |
 | `ShowIllustration` | заготовленная иллюстрация ошибки на эталоне (типичная печатная траектория и т. п.) | `GlyphAnimator` |
@@ -1545,6 +1627,7 @@ stateDiagram-v2
 - `StopOnly` (диктант, спринт);
 - `SummaryAfterSeries(n)`;
 - `None` (диагностика, итоговая проверка).
+- `RevealAnswer` (v1.3): после ошибки значения — слово и его звук, у E38 — правильная картинка, слово и перевод; это ответ, а не подсказка (М §14.4). Прежние политики его не покрывают: они описывают ошибки формы. Для E38 и E39 `Timer = null`, латентность пишется молча (М D51).
 
 Живой канал (`InstantCues`) работает только на L4–L2. Условие эксперимента H5 может его выключить.
 
@@ -1593,7 +1676,7 @@ public interface IExerciseHost
 
 /// Политика завершения (М FR-4): чистая функция, тестируется на логах с длинными паузами.
 public sealed record CompletionPolicy(CompletionKind Kind, TimeSpan TEnd, double MinProgress, bool RequireRightOfEnd,
-    TimeSpan AskAfter, double AskIfProgressBelow, bool DoneButton, bool RestartButton, TimeSpan? Timer)
+    TimeSpan AskAfter, double AskIfProgressBelow, bool DoneButton, bool RestartButton, TimeSpan? Timer, bool AllowGiveUp = false)   // AllowGiveUp — «Не помню» (E39, v1.3)
 {
     public static CompletionPolicy ForWord(PauseStats stats, CompletionConfig cfg);   // T_end = clamp(max(min, k·медиана), ≤ max)
     public static CompletionPolicy ForLetter(PauseStats stats, CompletionConfig cfg);
@@ -1648,9 +1731,9 @@ public sealed class MemoryWriteScenario(ExerciseSteps steps) : IExerciseScenario
 }
 ```
 
-### 5.5. Сопоставление 37 типов упражнений с примитивами
+### 5.5. Сопоставление 42 кодов упражнений с примитивами
 
-Каталог М v1.1 §6.2: E01–E36 и E14a. `pfl validate` проверяет, что для каждого кода из `content/exercises/catalog.json` (сверяется с методикой) зарегистрирован сценарий (A02).
+Каталог М v1.3 §6.2: E01–E41 и E14a (42 кода). `pfl validate` проверяет, что для каждого кода из `content/exercises/catalog.json` (сверяется с методикой) зарегистрирован сценарий (A02).
 
 | Код | Стимул | Опора | Ответ | Оценка | ОС | Сценарий |
 |---|---|---|---|---|---|---|
@@ -1685,12 +1768,17 @@ public sealed class MemoryWriteScenario(ExerciseSteps steps) : IExerciseScenario
 | E28 Разминка кисти | анимация упражнения для кисти | — | `None` (20–30 с) | — | — | `WarmupScenario` |
 | E29 Коррекция печатной (опция, выкл.) | E01–E04 со стилем print | как E01–E04 | `Ink` | процесс | как у прописной | `PrintCorrectionScenario` |
 | E30 Диагностика | батарея `diagnostics.json` | по пунктам | по пунктам | по пунктам | `None` | `DiagnosticScenario` → `DiagnosticService` |
-| E31 Покажи взрослому | `ShowModel` (3 буквы + 2 слова) | — | `ParentConfirm` | — | — | `ShowAdultScenario` |
+| E31 Покажи взрослому | `ShowModel` (3 буквы + 2 слова; ребёнок объясняет и значение слов, М §6.2 v1.3) | — | `ParentConfirm` | — | — | `ShowAdultScenario` |
 | E32 Услышь гласную | `PlayAudio` (2–3 голоса, набор из `vowels.json`) + `ShowImage` 2–3 | — | (а) `Choice` картинки, (б) `Choice` гласной буквы, (в) `Ink` слова | точность; гласная в письме (L5v) | правильное слово звучит снова, подсветка гласных | `VowelScenario` |
 | E33 Алфавит по порядку | `PlayAudio: song/alphabet` + `AlphabetStrip` | полоска (до недели 7) | `Choice` (следующая буква) / `Ink` (пропуски, по порядку) | точность порядка | правильная последовательность | `AlphabetOrderScenario` |
 | E34 Бумажная тренировка | диктовка 3 слов и строки пар (`PaperService`) → образец на экране | — | `SelfMark` | самоотметка | образец, похвала процесса | `PaperPracticeScenario` |
 | E35 Бумажный проект | шаблон проекта (`PaperService`, лист `project`) | — | `ParentConfirm` (опц.) | — | — | `PaperProjectScenario` |
 | E36 Мини-текст | `ShowText` | — | `Choice` (картинка по вопросу) | понимание | — | `MiniTextScenario` |
+| E37 Знакомство со словом | `PlayAudio: word` ×2 (`fixed`) → `ShowImage: asPrompt` + перевод → `ShowPrinted: word` + `AnimateModel: word` | Guides (для копии) | «читает вслух» (`None`, не проверяется) → `Ink` ×1 (копия) | `copy`, только ось исполнения; значение не оценивается | звук слова после копии | `WordEncounterScenario` |
+| E38 Звук → картинка | `PlayAudio: word` (`fixed` в день знакомства, дальше `rotate` — уточнить) | — | `Choice` (3–4 картинки; дистракторы из изученных слов, не из той же `themes`) | точность; латентность в журнал | `RevealAnswer` | `ListenPictureScenario` |
+| E39 Картинка → слово прописью | `ShowImage: asPrompt` + перевод; на ступени 2 — `ShowPrinted` (первые n букв) | Guides | `Ink` (`AllowGiveUp`, «Не помню»; `Timer = null`) | значение (М §14.4) + `dictation` с целью-словом | `RevealAnswer`; при пропуске буквы — подсветка места | `PictureToWordScenario` |
+| E40 Карточка звука | `ShowIllustration` (рисунок из `sound-cards.json`) + `PlayAudio` (звук отдельно и в 2 словах) | — | `None` (считаются просмотры) | — | — | `SoundCardScenario` |
+| E41 Ассоциация | `ShowImage: asPrompt` (сцена `mnemonic.image`) + подпись `mnemonic.ru` | — | `None` → сразу E39 | как E39 | как E39 | `MnemonicScenario` → `PictureToWordScenario` |
 
 ### 5.6. Что данные, а что код
 
@@ -2003,6 +2091,8 @@ flowchart TD
 
 Этого достаточно, чтобы без сохранения чернил нарисовать иллюстрацию ошибки на эталоне — дашборд при выключенной записи так и делает (М §8.1, A01). Подсветка на рукописи берётся из `EvaluationDetail.Alignment` и существует только в текущей сессии.
 
+**Тип орфографической ошибки (v1.3; М §14.9).** Новых `ErrorCode` нет: контракты v1 и golden-снимки оценщика не меняются. Тип — производная величина: чистая функция `SpellingErrorClassifier` (`Learner`) от находки (`attempt_findings.code`, `letter_index`) и графем слова из пакета (`graphemes[]`). Разрезы по М §14.9: пропуск (L3), замена (L1/L2/L5v), диграф или сочетание букв (L5 на многобуквенной графеме), немая буква (графема без фонемы: `ph = null` — соглашение пакета, уточнить в T1.45), стечение согласных (по `complexity`). Считается при агрегации для дашборда (`DashboardBuilder`), в БД не хранится. E39 использует режим `Dictation` с целью-словом, как E16; оценщик не меняется.
+
 ### 6.5. Живой монитор
 - **Прогресс** — на всех уровнях (A26):
   - open-end DTW префикса против эталона цели;
@@ -2191,6 +2281,7 @@ Wintab (WintabDN, MIT) в план не входит. Вернуться к не
 - **эталон над строкой** (М §4.1);
 - зона письма на всю ширину;
 - колонка кнопок: «Покажи ещё раз», «Проверь меня», «Заново», «Готово».
+- в E39 добавляется «Не помню» (`AllowGiveUp`), в E40 — «Как сказать?» (открывает карточку звука); таймера на экране нет (М D51);
 
 **Только перо** (A34):
 - цели ≥ 12 мм (~90 физических px), отступ ≥ 4 мм;
@@ -2200,6 +2291,7 @@ Wintab (WintabDN, MIT) в план не входит. Вернуться к не
 - пока перо опущено в зоне письма, кнопки неактивны;
 - текстовых полей нет;
 - фишки E13 — «тап-тап» или перетаскивание.
+- варианты E38 — 3–4 картинки, каждая — цель с теми же минимальными размерами (≥ 12 мм, отступ ≥ 4 мм);
 
 **Стиль:** «тетрадь мастера», без маскотов, конфетти и красных крестов (М §7.6, §10). Инструкции — текстом на русском (М D27), английская речь — аудио.
 
@@ -2212,11 +2304,11 @@ Wintab (WintabDN, MIT) в план не входит. Вернуться к не
 - **Вход:** удержание пера 3 с в левом верхнем углу экрана пера + PIN на экранной клавиатуре; или отдельное окно на основном мониторе после PIN.
 - **PIN:** PBKDF2-SHA256, соль, ≥ 210 000 итераций. 5 ошибок — блокировка на 60 с.
 - **Разделы:**
-  - дашборд и алерты (М §9.6–9.7);
+  - дашборд и алерты (М §9.6–9.7); с v1.3 — сколько слов ребёнок помнит по значению, 1–2 слова недели для разговора дома (М §14.9), `omission_rate` для экрана и бумаги (H16), разрезы типов орфографических ошибок (§6.4.14); в памятке родителю — совет заканчивать занятие не позже чем за час до сна (текст, не правило программы, М §14.8);
   - бумажные задания: печать недельного PDF, ввод чек-листа, тест читателя, фото;
   - вопрос недели;
   - профили;
-  - настройки: язык интерфейса, стиль, размер линейки, рука, цвет пера, строгий режим отложенных, киоск, **E29 (выкл.)**, имя латиницей, школьный английский, **«школьная подсказка» (выкл.**, знак транскрипции в школьной нотации, М §1.3), акцент аудио (из `audioAccents`; в v1 только en-GB);
+  - настройки: язык интерфейса, стиль, размер линейки, рука, цвет пера, строгий режим отложенных, киоск, **E29 (выкл.)**, имя латиницей, школьный английский, **«школьная подсказка» (выкл.**, знак транскрипции в школьной нотации, М §1.3), акцент аудио (из `audioAccents`; в v1 только en-GB), **темы интересов ребёнка** (ключ `interest_themes` в `profile_settings` — список id из `themes.json`; генератор фраз предпочитает их, М §14.5 п.6);
   - **запись траекторий для калибровки — выключена по умолчанию**: включение показывает текст согласия, отзыв удаляет записи;
   - экспорт и резервная копия;
   - мастер настройки и диагностика пера;
@@ -2247,6 +2339,7 @@ Wintab (WintabDN, MIT) в план не входит. Вернуться к не
 
 - **Пайплайн `pfl assets`:** таблица фраз → внешний процесс TTS для акцента набора (только при сборке, в продукт не входит) → нормализация −16 LUFS → обрезка тишины → OGG Vorbis 22–24 кГц моно → манифест с SHA-256, источником и лицензией.
 - Отсутствующий клип не роняет урок: лог, текст на экране; диктант без аудио пропускается.
+- **Политика голосов по упражнениям (v1.3; М D54, #37, #49):** E37 — один диктор (`fixed`: клип `#v1` слова); E16, E22, E32 — ротация (`rotate`, по seed среди всех клипов слова); для E38 и повторов E39 методика голос не уточняет — уточнить. Политика задаётся параметром `PlayAudio`, числа — `learner.json → vocab.voices`.
 
 ### 8.2. Локализация (RU/EN)
 JSON-каталоги `content/locales/<lang>.json` (ADR-013) — новый язык интерфейса добавляется данными:
@@ -2271,6 +2364,7 @@ JSON-каталоги `content/locales/<lang>.json` (ADR-013) — новый я�
   - ключи во всех языках, плейсхолдеры совпадают;
   - фразы `child: true` — не больше 12 слов (М §7.6);
   - `audio` у фраз **необязателен**. Наличие аудио проверяется только для английской речи из контента (слова, фразы, фонемы, `en/fb/*`), A02.
+  - v1.3: новые ключи — `ui.dontRemember`, `ui.howToSay`, `fb.meaningReveal`; **русские фразы ассоциаций (`mnemonic.ru`) и переводы слов — данные пакета, не строки локализации** (R8 относится к доменному коду).
 
 ### 8.3. Печатные листы (PDF)
 - **Виды листов** (`worksheets.json`, М §9.5):
@@ -2302,7 +2396,7 @@ JSON-каталоги `content/locales/<lang>.json` (ADR-013) — новый я�
 
 Код нужен, только если появляется новая форма соединения или новый класс входа или выхода.
 
-### 9.2. Новое упражнение (пример — гипотетический E37)
+### 9.2. Новое упражнение (пример — гипотетический E42)
 1. Класс `IExerciseScenario` над существующими примитивами, регистрация в `ScenarioRegistry`.
 2. Параметры в `params.json`, фразы в `locales/*.json`, место в `scheduler.json`.
 3. Тест на `ScriptedExerciseHost`.
@@ -2353,7 +2447,7 @@ JSON-каталоги `content/locales/<lang>.json` (ADR-013) — новый я�
 | Синтетика | `Evaluation.Tests` + `Testing.SynthInk` | реализация находит ровно внесённую ошибку (регрессия, **не** go/no-go) | каждый PR |
 | Корпус (реальные данные) | `Evaluation.Corpus` | решения на записях взрослых (а при согласии — детей) с допусками; метрики §6.8 | каждый PR (корпус взрослых), nightly (полный) |
 | Визуальные | `pfl render` → SVG | глифы, все пары, слова, листы | артефакт CI + `needs-human` |
-| Сценарии домена | `Learner.Tests`, `Lesson.Tests` | таблицы М §7–8, сценарии 37 упражнений на `ScriptedExerciseHost`, снимки планов с фиксированным seed | каждый PR |
+| Сценарии домена | `Learner.Tests`, `Lesson.Tests` | таблицы М §7–8, сценарии упражнений (42 кода) на `ScriptedExerciseHost`, снимки планов с фиксированным seed | каждый PR |
 | Симуляция курса | `pfl simulate` | §10.6 | каждый PR (быстрый режим), nightly (полный) |
 | Контент | `pfl validate` | схемы, семантика, единственный владелец ключа, каталог E-кодов ↔ сценарии, «пары ловушек не в одном блоке» | каждый PR |
 | Архитектура | `Architecture.Tests` | R1–R9; потребители не ссылаются на `EvaluationDetail` | каждый PR |
@@ -2418,6 +2512,7 @@ tests/corpus/
 - **Правила М §8.1–8.7** — табличные тесты: история попыток → статус, коробка, опора, неявное зачисление (диктант — две оси, копирование — исполнение, не чаще раза в день, только готовые карточки), цикл исправления, шлюзы, вехи календаря.
 - **Снимки планов:** 20 профилей знаний × дата × seed → `SessionPlan` (Verify). Профили: новичок, С1 блока 1 (пара ai, без слова), долг повторений, усталость, ловушки выше порога, заглавные, итоговая проверка.
 - Время — `FakeClock`, случайность — `IRandomSource` с seed.
+- **Трек словаря (v1.3):** табличные тесты двух карточек слова (расписание независимо; «обе в коробке ≥ 3 — слово в пул»), коробок 7–8 и сдвига при ошибке (из 4–8 → в 2), неявного зачисления E39 (две строки `attempts`, раз в день, «Не помню» — одна строка), `SpellingErrorClassifier` (пропуск, замена, диграф, немая буква, стечение) и `WordEncounterPlan` на `pack-mini`.
 
 ### 10.6. Симуляция курса («виртуальные ученики», М §12.1 фаза −1)
 - **Модель ученика** (`Testing.VirtualLearner`), параметры по элементам:
@@ -2436,7 +2531,8 @@ tests/corpus/
   - (3) отдельных заданий повторения ≤ 6 в ≥ 90% сессий;
   - (4) длительность 15–20 мин в ≥ 90% сессий;
   - (5) у отстающего срабатывают продление и сокращённый трек заглавных;
-  - (6) активных слов ≤ 20 всегда.
+  - (6) активных слов ≤ 20 всегда: считаются карточки `write:word` с `word_pool = active`; карточки значения в пуле не входят (М §14.4);
+  - (7) проверки (3) и (4) выполняются **с карточками значения**: М требует перепрогнать нагрузку §8.3 (T1.48).
 - **Отчёт:** `pfl simulate --out sim.html`.
 
 ### 10.7. Производительность
@@ -2575,6 +2671,7 @@ flowchart LR
 5. **Числа — только в `content/config`** со ссылкой на М § или с пометкой «инженерное стартовое значение».
 6. **Golden-снимки оценщика принимает только оркестратор или человек** по отчёту `pfl golden diff`.
 7. В описании PR перечисляются закрытые пункты [не проверено] этого документа.
+8. Трек словаря v1.3 добавлен задачами T1.44–T1.48 (M1) и T3.15–T3.17 (M3). **V0 (§12.2) и M0 не затронуты.**
 
 ### 12.2. V0 — минимальная вертикаль (первая веха, до заморозки контрактов)
 
@@ -2704,6 +2801,12 @@ flowchart LR
 | T1.41 | `WorksheetBuilder` (все виды §8.3) + SVG | Reporting | снимки SVG раскладки для каждого вида | T0.9a, T1.13 | ∥ |
 | T1.42 | `PaperService`, `DiagnosticService`, `RecordingService` | Application | сценарные тесты; `RecordingService` ничего не пишет без согласия | T1.40, T1.41 | — |
 | T1.43 | `DashboardBuilder` и рекомендации | Reporting, Application | снимки DTO; иллюстрации ошибок по `TemplateSpan` | T1.24 | ∥ |
+| **Трек словаря (v1.3)** | | | | | |
+| T1.44 | Вторая карточка слова `recall:meaning>word`, коробки 7–8, `leitner` и `vocab` в `learner.json`, неявное зачисление E39 | Learner | табличные тесты §10.5 (две карточки, коробки 7–8, лимит 20 по `write:word`, «Не помню») | T1.18, T1.19 | — |
+| T1.45 | `SpellingErrorClassifier` | Learner | табличные тесты: пропуск, замена, диграф, немая буква, стечение; новых `ErrorCode` нет (golden-снимки не меняются) | T1.19 | ∥ T1.44 |
+| T1.46 | Схема контента v1.3 (`images`, `examples`, `mnemonic`, `sound-cards.json`, `media.json` по файлам) и правила `pfl validate` | Curriculum, Tools.Cli | валидатор: пути существуют и описаны в `media.json`; ≥ 2 контекста у слов трека; повышена версия пакета | T1.12 | — |
+| T1.47 | Сценарии E37, E38, E39, E41 и `WordEncounterPlan`; `RevealAnswer`, `AllowGiveUp`, параметры `ShowImage`/`PlayAudio` | Lesson.Exercises, Lesson.Session | каждый сценарий на `ScriptedExerciseHost`; сценарные тесты §4.11 на `pack-mini` | T1.25, T1.44, T1.46 | — |
+| T1.48 | Симуляция нагрузки с карточками значения | Testing, Tools.Cli | проверки (3), (4), (6), (7) §10.6 зелёные на `pack-mini` | T1.34, T1.47 | `needs-human` (разбор результата методистом) |
 
 ### 12.5. M2–M5
 
@@ -2728,13 +2831,16 @@ flowchart LR
 | T3.5 | Диагностика: поток UI | App.Wpf, Application | сценарный тест | T1.42, T3.2 | — |
 | T3.6 | Бумага: недельный PDF, диктовка, чек-лист, тест читателя, фото | App.Wpf | сценарный тест | T1.42, T3.3 | — |
 | T3.7 | Аудио en-GB: TTS SSBE для всех слов, фраз и названий букв (z = /zed/); фонемы | content/audio, Tools.Cli | манифест полон для `accent: en-GB`; лицензия каждого голоса и записи указана | T1.15 | `needs-human` (выбор голосов SSBE слепым прослушиванием, лицензии, запись фонем диктором) |
-| T3.8 | Картинки к словам | content/media, `media.json` | у каждого слова картинка или `image: null`; метаданные источника полны; `pfl validate` зелёный | T1.15, T3.14 | `needs-human` (добавление вручную или выбор кандидатов) |
+| T3.8 | Картинки к словам | content/media, `media.json` | у каждого слова `images` (по §3.3.1) или `"images": []`; метаданные источника полны; `pfl validate` зелёный | T1.15, T3.14 | `needs-human` (добавление вручную или выбор кандидатов) |
 | T3.9 | Дашборд, экраны прогресса ребёнка, достижения | App.Wpf | ViewModel-тесты | T1.43 | ∥ |
 | T3.10 | Коллекция слов с миниатюрами; E26 и E19 | App.Wpf, Ink | миниатюра ≤ 2 КБ, без времени и давления (тест кодека) | T1.37 | ∥ |
 | T3.11 | Экспорт, резервные копии, диагностический пакет | App.Wpf | сценарные тесты | T1.38 | ∥ |
 | T3.12 | Итоговая и повторная проверка, отчёт об овладении | App.Wpf, Reporting | сценарный тест | T1.33, T3.6 | — |
-| T3.13 | Сверка с методикой v1.2 и полная симуляция на реальном пакете | content, Testing | `pfl validate` + `pfl simulate` зелёные | T1.14, T1.15, T1.34 | `needs-human` (методист) |
+| T3.13 | Сверка с методикой v1.3 и полная симуляция на реальном пакете | content, Testing | `pfl validate` + `pfl simulate` зелёные | T1.14, T1.15, T1.34 | `needs-human` (методист) |
 | T3.14 | `pfl images suggest / pick / add` (§3.3.1) | Tools.Cli (`Tools.Cli.Images`) | клиент Perplexity за интерфейсом `IImageSearch`; тесты с подменным `HttpMessageHandler` (сети в CI нет); ключ только из `PERPLEXITY_API_KEY`, отсутствие ключа — понятная ошибка; ключ не попадает в вывод и логи (тест); нормализация картинки; запись `media.json`; архитектурный тест R3 разрешает сеть только здесь | T1.12 | `needs-human`: проверить эндпойнт и параметры Perplexity по документации, один ручной прогон с ключом |
+| T3.15 | Карточки звука E40: `SoundCardScenario`, `sound-cards.json`, рисунки | Lesson.Exercises, content | сценарий на фейк-хосте; `pfl validate` зелёный | T1.46 | `needs-human` (рисунки, Q7) |
+| T3.16 | Вторые картинки к словам и ассоциации E41 | content/media, `media.json` | ≥ 2 контекста у каждого слова трека; метаданные источника полны | T3.8, T1.46 | `needs-human` (ручной отбор) |
+| T3.17 | Представления: картинка-вопрос с подписью, «Не помню», «Как сказать?», выбор из картинок пером | App.Wpf | ViewModel-тесты по примитиву | T2.3, T1.47 | ∥ |
 | **M4. Готовность к пилоту** | | | | | |
 | T4.1 | Режим записи с согласием, исследовательский экспорт | Application, App.Wpf | без согласия файлов нет; отзыв удаляет (тесты) | T3.11 | `needs-human` (текст согласия) |
 | T4.2 | InkLab «Эксперт», отчёт κ | Tools.InkLab | отчёт по корпусу | T1.7 | — |
@@ -2763,6 +2869,7 @@ flowchart LR
 | Пропись для сверки форм (М D29) | заказчик | до T1.9 |
 | Выбор голосов TTS SSBE, проверка лицензий, запись фонем диктором | человек | T3.7 |
 | Картинки: добавить вручную или выбрать кандидатов `pfl images suggest` (ключ Perplexity — свой, в переменной окружения) | человек | T3.14, T3.8 |
+| Вторые картинки к словам, ассоциации E41, рисунки карточек звука E40 (собственные, плоские; М Q7) | человек (автор контента) | T3.15, T3.16 |
 | Экспертная оценка, фаза 0, пилот | эксперты, родители, дети | M4–M5 |
 
 ---
@@ -2790,6 +2897,9 @@ flowchart LR
 | K15 | Задачи агентов окажутся крупнее одной сессии | средняя / среднее | правило «одно „и“ — делим»; оркестратор режет задачу при первой неудаче; фикстуры вместо ожидания данных |
 | K16 | Картинки из поиска: неизвестная лицензия, неподходящее содержание | средняя / низкое (только своя семья) | выбор каждой картинки человеком; источник и лицензия в `media.json`; отчёт о `license: unknown` (`pfl validate`, T4.7); перед передачей за пределы семьи — замена на свои или свободные |
 | K17 | Perplexity API: утечка ключа, изменение API, цена | низкая / низкое | ключ только в переменной окружения, тест «ключ не в выводе»; только авторинг, рантайм не зависит; запасной путь — `pfl images add` вручную |
+| K18 | Объём картинок вырос (≥ 2 контекста на слово, сцены E41), ручной отбор — узкое место (§3.3.1) | высокая / среднее | часть контекстов — фразы `examples`; трек начинается со слов трека (≈ 105 за 12 недель); `pfl images suggest` + выбор человеком; T3.16 вне критического пути |
+| K19 | Рисунки карточек звука E40 некому сделать или они неточны (М Q7) | средняя / низкое | стартовый набор 5 звуков, рисунки собственные и плоские; карточка по кнопке, без неё трек работает (T3.15 `needs-human`) |
+| K20 | Вторая карточка слова удваивает нагрузку повторов (М §8.3, §8.5) | средняя / высокое | порог `maxOverdueMeaningCards`; интервалы до 120 дней; обязательная симуляция T1.48 до заполнения пакета |
 
 ### 13.2. Вопросы к заказчику
 
@@ -2817,6 +2927,10 @@ flowchart LR
 | В5 | Нужна ли жёсткая блокировка выхода из урока (хук клавиатуры) | киоск | только защита от закрытия |
 | В6 | Пилот: кто кроме своей семьи (М §12.1: 3–5 детей) и кому передаются исследовательские записи | текст согласия, приватность | при пилоте вне семьи — отдельное согласие каждой семьи; экспорт анонимизированный, на носитель |
 | В7 | Нужен ли родительский экран на основном мониторе во время урока | второе окно | да, отдельное окно после PIN |
+| В8 | Карточка звука E40 (М Q7): сколько звуков получают рисунок и кто его делает | T3.15, K19 | начать с 5 звуков: th, w, ng, r, h; рисунки — собственные, плоские |
+| В9 | Микрофон (М Q8): запись себя и прослушивание рядом с образцом | ядро без аудиовхода (R3, §11.2) | не в ядре; вернуться после пилота |
+| В10 | Взрослый режим трека словаря (М Q9) | границы v1 | отложить; в архитектуре не реализуется |
+| В11 | Объём словаря первого года и доля слов вне учебника (М Q10) | размер пакета, K18 | ориентир школьной программы 200 / 350 / 500 слов к концу 2 / 3 / 4 класса; темп до 10 новых слов в неделю его покрывает |
 
 ---
 
@@ -2850,8 +2964,10 @@ flowchart LR
 | **ADR-022** Адаптивное завершение (изм. v1.1) | М FR-4 (A22) | `T_end` по статистике пауз ребёнка; прогресс по цели и гипотезам другой длины; «Дописал?»; «Готово» и «Заново» | живой монитор на всех уровнях, сигналы только на L4–L2 |
 | **ADR-023** Миниатюры собственного написания (новое) | коллекция слов показывает «своё написание» (М §9.6), а D26 запрещает хранить траектории без согласия | решение оркестратора: хранить для слов коллекции **упрощённую векторную миниатюру** (Дуглас–Пекер, квантование, без времени, давления и устройства, ≤ 2 КБ). Это не калибровочный лог, он не годится для переоценки. Удаляется вместе с профилем | расширение на диагностику и лучшую строчку — вопрос В2 |
 | **ADR-024** Один инструмент разработчика (новое) | три WPF-инструмента дублировали оболочку (A16) | **InkLab** с вкладками «Зонд», «Запись», «Разметка», «Глифы», «Эксперт», «Разбор»; консольный `pfl` | одна оболочка, общие `Wpf.Controls` |
-| **ADR-025** Картинки к словам (новое, v1.2) | ≈ 250 картинок; решение заказчика: вручную или подбор через Perplexity API; рантайм должен остаться офлайн | картинки — файлы контент-пакета с метаданными источника в `media.json`; добавление вручную (`pfl images add`) или подбор `pfl images suggest` → выбор человеком; ключ — только в переменной окружения; сеть — только в `Tools.Cli.Images` (R3) | продукт сети не касается; лицензии видны в отчёте; риск K16, K17 |
+| **ADR-025** Картинки к словам (новое, v1.2; изм. v1.3) | ≈ 250 слов; с v1.3 — ≥ 2 контекста на слово (М #48), оценка ≈ 210–500 файлов плюс сцены E41 и рисунки E40 (расчёт в §3.3.1); решение заказчика: вручную или подбор через Perplexity API; рантайм должен остаться офлайн | картинки — файлы контент-пакета с метаданными источника в `media.json`; добавление вручную (`pfl images add`) или подбор `pfl images suggest` → выбор человеком; ключ — только в переменной окружения; сеть — только в `Tools.Cli.Images` (R3) | продукт сети не касается; лицензии видны в отчёте; риск K16, K17 |
 | **ADR-026** Языковой вариант аудио как данные (новое, v1.2) | переход GA → SSBE (М D46); возможный второй акцент | `pack.accent = "en-GB"`, `audioAccents`; поле `accent` у клипа в манифесте, у наборов E32 и правил гласных; `AudioCatalog` выбирает по акценту профиля | en-US добавляется данными без кода; валидатор проверяет полноту каждого набора |
+| **ADR-027** Значение слова — вторая головная карточка того же `card_state`, без новой таблицы (новое, v1.3) | М §14.4: у слова две головные карточки, коробки 7–8 — только у значения; отдельная таблица удвоила бы репозитории и миграции | `card_kind = recall:meaning>word` в `card_state` (PK уже включает `card_kind`); `word_pool` только у `write:word`; одна строка `attempts` на карточку, неявная — как у диктанта | новых таблиц и колонок нет, версия схемы не меняется; лимит 20 считается по `write:word` в `active`; симуляция нагрузки (T1.48) обязательна |
+| **ADR-028** Данные трека словаря — в контент-пакете; тип орфографической ошибки — производная величина, без новых `ErrorCode` (новое, v1.3) | М §14: картинки, фразы, ассоциации, карточки звука — контент; журнал типов ошибок — разрез существующих классов FR-1 | `images`, `examples`, `mnemonic` в слове; `sound-cards.json`; `media.json` по файлам с `role`; `SpellingErrorClassifier` в `Learner` | контракты v1 и golden-снимки оценщика не меняются; смена формата слова повышает версию пакета |
 
 ---
 
@@ -2919,3 +3035,21 @@ flowchart LR
 | **v1.2.1 (V0.4):** §3.2.2 — `slantScoring`, обязательный блок `animation` (+5 полей), правило расстановки `u = advance + letterSpacing`; §3.2.4 — соглашения формата (направление прихода, `t` = доля длины дуги, `anchor.offset` до середины, острый вход разрешён, ретрейс, замкнутость, производная нумерация, `reach.line` необязателен при `target`); §3.2.5 — примеры заменены реальными файлами пакета | §3.2.2, §3.2.4, §3.2.5 | ревью V0.4: формат приведён к реализации загрузчика |
 | **v1.2.2 (V0.6):** §7.5 и ADR-004 — отрисовка живых чернил зафиксирована как программный растр + `WriteableBitmap` вместо фрагментов `DrawingVisual` (обоснование: 0 аллокаций, проверяемые пиксели; цена — непрерывный рендер 60 Гц); бюджет «≤ 1 кадра» отнесён к внутренней части «точка → Rendering», полная задержка сравнивается с эталонным приложением той же камерой; ширина по давлению выключена, включается только разработчиком | §7.5, ADR-004 | ревью V0.6: первоначальный вариант невыполним в WPF без аллокаций |
 | v1.2.3 — целевые ОС: Windows 10 22H2 и Windows 11 наравне (решение владельца 2026-12-20) | §0, §10.8, §10.9, §11.5, §12.2, §12.3, §12.5, §12.6, §13.2, K13, A30, ADR-001 | ранее Windows 10 — основная, Windows 11 — позже; проверка на железе — на обеих ОС |
+
+## Изменения v1.3
+
+Основание — методика v1.3: трек словаря (М §14) и [план с обзорами запоминания слов](research/vocab/00-plan.md). Новых сборок нет; граф §2.3 и правила R1–R5 не меняются. Схема БД не меняется (ADR-027). V0 и M0 не затронуты.
+
+| Что | Где | Почему |
+|---|---|---|
+| Версия 1.3.0; вход — М v1.3 и обзоры V01–V07 | шапка | методика v1.3 |
+| Две головные карточки слова (`write:word`, `recall:meaning>word`), коробки 7–8 только у значения; лимит 20 — по `write:word` | §0, §3.5, §3.6, ADR-027 | М §14.4, D48, D56 |
+| 42 кода упражнений (E01–E41 и E14a); E37–E41 в таблице примитивов; пример нового упражнения — E42 | §2.2, §5.5, §9.2, §10 | М §6.2 |
+| Формат слова: `images` вместо `image`, `examples`, `mnemonic`; `sound-cards.json`; `media.json` по файлам с `role`; версия пакета 1.3.0 | §3.3, §3.3.1, ADR-025, ADR-028 | М #48, §14.6–14.7 |
+| `learner.json`: `leitner`, `vocab`, `status.word.meaningBox`, `implicitCredit` для E39 и копии E37; `thresholds.json`: `maxOverdueMeaningCards`; длительности E37–E40 в `scheduler.json` | §3.6 | М §8.3, §8.5, §14 |
+| Поток §4.11 `WordEncounterPlan`; слова диктанта картинкой; отложенная проверка значения на неделях 6 и 12 | §4.3, §4.4, §4.11 | М §14.2–14.4, §14.8–14.9 |
+| `ShowImage` (`asPrompt`), `PlayAudio` (`fixed`/`rotate`), `ShowPrinted` (первые n букв), `AllowGiveUp`, `RevealAnswer`; `Timer = null` в E38/E39 | §5.2, §5.3 | D51, D52, D54 |
+| `SpellingErrorClassifier`: тип орфографической ошибки — производная величина, новых `ErrorCode` нет | §6.4.14 | М §14.9 |
+| UI: «Не помню», «Как сказать?», выбор из картинок; дашборд и темы интересов; политика голосов; ключи строк | §7.8, §7.9, §8.1, §8.2 | М E39–E40, §14.5, D54 |
+| Тесты и симуляция с карточками значения | §10.5, §10.6 | М: перепрогнать нагрузку §8.3 |
+| Задачи T1.44–T1.48, T3.15–T3.17; T3.13 — сверка с М v1.3; риски K18–K20; вопросы В8–В11 | §12, §13 | трек словаря |
