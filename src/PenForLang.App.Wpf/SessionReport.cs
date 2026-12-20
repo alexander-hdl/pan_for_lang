@@ -75,6 +75,9 @@ public sealed record ReportInput
     /// <summary>Источник WPF сообщает давление (<c>null</c> — источник не WPF).</summary>
     public bool? WpfPressureReported { get; init; }
 
+    /// <summary>Счётчики источника стилуса WPF (<c>null</c> — источник не WPF).</summary>
+    public WpfStylusDiagnostics? WpfStylus { get; init; }
+
     /// <summary>Название устройства.</summary>
     public string? DeviceProduct { get; init; }
 
@@ -249,7 +252,13 @@ public static class SessionReport
             sb.AppendLine("- Режим мыши: проверка WM_POINTER не выполнялась.");
         }
 
-        if (PenHints.PenArrivesAsMouse(r.PenDevicePresent, r.SourceKind == "Mouse", s.ContactSamples, r.WpfMouseDowns))
+        if (r.WpfStylus is WpfStylusDiagnostics w)
+        {
+            sb.AppendLine(inv, $"- Источник WPF-стилуса: событий down {w.Down}, move {w.Move}, up {w.Up}, in-air {w.InAir}, out-of-range {w.OutOfRange}; отброшено: вне холста {w.DroppedOutsideCanvas}, над кнопкой {w.DroppedOverButton}, холст не задан {w.DroppedNoSurface}; выдано точек {w.SamplesEmitted}; пачек с подменой координат положением пера {w.FallbackBatches}");
+            sb.AppendLine(inv, $"  Последний холст (экран, физ. px): {(w.LastSurface is PenSurface ws ? $"{ws.WidthPx:0}x{ws.HeightPx:0} в ({ws.OriginXPx:0},{ws.OriginYPx:0})" : "не задан")}; последняя проверенная точка: ({w.LastPointScreenX:0.#}, {w.LastPointScreenY:0.#}); подписка {(w.Subscribed ? "есть" : "НЕТ (источник не запущен)")}");
+        }
+
+        if (PenHints.PenArrivesAsMouse(r.PenDevicePresent, r.SourceKind == "Mouse", s.ContactSamples, r.WpfMouseDowns, r.WpfStylusMoves + r.WpfStylusDowns))
         {
             sb.AppendLine("- **Перо приходит как мышь: проверьте Windows Ink в драйвере** (устройство-перо есть, точек пера нет, мышиные нажатия есть)");
         }

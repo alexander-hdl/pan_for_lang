@@ -1,6 +1,7 @@
 using System.IO;
 using PenForLang.Ink;
 using PenForLang.Platform.Windows;
+using PenForLang.Wpf.Controls;
 
 namespace PenForLang.App.Wpf.Tests;
 
@@ -100,6 +101,38 @@ public class SessionReportTests
 
         Assert.Contains("доходят до окна: **НЕТ**", report, StringComparison.Ordinal);
         Assert.Contains("НЕ через WM_POINTER", report, StringComparison.Ordinal);
+    }
+
+    private static ReportInput WpfInput(long stylusDown, long stylusMove, long mouseDowns, WpfStylusDiagnostics? diagnostics) =>
+        Input(wpfMouseDowns: mouseDowns) with
+        {
+            SourceKind = "WpfStylus",
+            SourceMode = "WpfPointer",
+            PenDevicePresent = true,
+            WpfStylusDowns = stylusDown,
+            WpfStylusMoves = stylusMove,
+            WpfStylus = diagnostics,
+        };
+
+    [Fact]
+    public void Wpf_source_counters_are_in_the_report()
+    {
+        var d = new WpfStylusDiagnostics(5, 100, 5, 20, 1, DroppedOutsideCanvas: 2, DroppedOverButton: 3, DroppedNoSurface: 0, SamplesEmitted: 90, new PenSurface(2560, 100, 1920, 800), 3000.5, 400, FallbackBatches: 7, Subscribed: true);
+
+        string report = SessionReport.Build(WpfInput(5, 100, 0, d));
+
+        Assert.Contains("событий down 5, move 100, up 5, in-air 20", report, StringComparison.Ordinal);
+        Assert.Contains("вне холста 2, над кнопкой 3", report, StringComparison.Ordinal);
+        Assert.Contains("выдано точек 90", report, StringComparison.Ordinal);
+        Assert.Contains("1920x800 в (2560,100)", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pen_as_mouse_hint_is_in_the_report_only_when_wpf_saw_no_stylus_events()
+    {
+        const string Hint = "Перо приходит как мышь";
+        Assert.Contains(Hint, SessionReport.Build(WpfInput(0, 0, 45, null)), StringComparison.Ordinal);
+        Assert.DoesNotContain(Hint, SessionReport.Build(WpfInput(35, 3584, 45, null)), StringComparison.Ordinal);
     }
 
     [Fact]

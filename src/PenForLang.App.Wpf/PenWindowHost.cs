@@ -30,7 +30,9 @@ internal sealed class PenWindowHost : IAsyncDisposable
     private bool _penDevicePresent;
     private long _penContactSamples;
     private long _mouseDowns;
+    private long _stylusEvents;
     private bool _hintShown;
+    private bool _startRequested;
     private IReadOnlyList<MonitorDescription> _monitors = [];
     private PenMonitorChoice _choice = new(null, PenMonitorChoiceSource.None, null, 0);
     private PenSurface? _surface;
@@ -65,6 +67,9 @@ internal sealed class PenWindowHost : IAsyncDisposable
     public PenDeviceInfo Device =>
         _source?.Device
         ?? new PenDeviceInfo("unknown", PenSourceFactory.KindFor(_options.Source), null, null, null, false, PenTimestampKind.Qpc);
+
+    /// <summary>Счётчики WPF-источника (<c>null</c> для других источников).</summary>
+    public WpfStylusDiagnostics? StylusDiagnostics => (_source as WpfStylusPenSource)?.Diagnostics;
 
     /// <summary>Выбранный источник пера.</summary>
     public PenSourceMode SourceMode => _options.Source;
@@ -122,18 +127,30 @@ internal sealed class PenWindowHost : IAsyncDisposable
         IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, _window, _hwndSource);
         source.SamplesReceived += OnSamples;
         _source = source;
+        _window.PreviewStylusDown += (_, _) => _stylusEvents++;
+        _window.PreviewStylusMove += (_, _) => _stylusEvents++;
         _window.PreviewMouseDown += (_, _) =>
         {
             _mouseDowns++;
             EvaluateHint();
         };
+
+        if (_startRequested)
+        {
+            UpdateSurface();
+            _ = source.StartAsync(CancellationToken.None).AsTask();
+        }
     }
 
     /// <summary>Запускает источник (из <c>Loaded</c>).</summary>
     public async Task StartAsync()
     {
+        _startRequested = true;
         SchedulePlacement();
         UpdateSurface();
+
+        // Loaded может прийти раньше SourceInitialized (так бывает у второго окна процесса в стеке стилуса WPF): тогда источника ещё нет,
+        // и он будет запущен в конце Initialize.
         if (_source is not null)
         {
             await _source.StartAsync(CancellationToken.None);
@@ -210,7 +227,7 @@ internal sealed class PenWindowHost : IAsyncDisposable
 
     private void EvaluateHint()
     {
-        bool show = PenHints.PenArrivesAsMouse(_penDevicePresent, _options.Source == PenSourceMode.Mouse, _penContactSamples, _mouseDowns);
+        bool show = PenHints.PenArrivesAsMouse(_penDevicePresent, _options.Source == PenSourceMode.Mouse, _penContactSamples, _mouseDowns, _stylusEvents);
         if (show != _hintShown)
         {
             _hintShown = show;

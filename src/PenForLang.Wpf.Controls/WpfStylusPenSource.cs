@@ -7,6 +7,37 @@ using PenForLang.Ink;
 
 namespace PenForLang.Wpf.Controls;
 
+/// <summary>Счётчики источника стилуса WPF для отчёта сеанса (почему точек нет).</summary>
+/// <param name="Down">Получено StylusDown.</param>
+/// <param name="Move">Получено StylusMove.</param>
+/// <param name="Up">Получено StylusUp.</param>
+/// <param name="InAir">Получено StylusInAirMove.</param>
+/// <param name="OutOfRange">Получено StylusOutOfRange.</param>
+/// <param name="DroppedOutsideCanvas">Касаний/наведений отброшено как «вне холста».</param>
+/// <param name="DroppedOverButton">Касаний отброшено как «над кнопкой».</param>
+/// <param name="DroppedNoSurface">Отброшено, потому что прямоугольник холста ещё не задан.</param>
+/// <param name="SamplesEmitted">Выдано точек.</param>
+/// <param name="LastSurface">Последний прямоугольник холста (экранные физ. px).</param>
+/// <param name="LastPointScreenX">Последняя проверенная точка события, экран, физ. px.</param>
+/// <param name="LastPointScreenY">То же по Y.</param>
+/// <param name="FallbackBatches">Пачек, где координаты StylusPoint не совпали с положением пера (<c>GetPosition</c>) и взято положение пера.</param>
+/// <param name="Subscribed">Подписка на события окна выполнена (источник запущен).</param>
+public readonly record struct WpfStylusDiagnostics(
+    long Down,
+    long Move,
+    long Up,
+    long InAir,
+    long OutOfRange,
+    long DroppedOutsideCanvas,
+    long DroppedOverButton,
+    long DroppedNoSurface,
+    long SamplesEmitted,
+    PenSurface? LastSurface,
+    double LastPointScreenX,
+    double LastPointScreenY,
+    long FallbackBatches,
+    bool Subscribed);
+
 /// <summary>
 /// Запасной источник пера на событиях стилуса WPF (ARCHITECTURE.md §7.1, ADR-003): работает и в стеке WISP
 /// (<c>DisableStylusAndTouchSupport=false</c>), и в pointer-стеке WPF (<c>EnablePointerSupport=true</c>). Подписывается на
@@ -33,6 +64,22 @@ public sealed class WpfStylusPenSource : IPenInputSource
     private bool _pressureSeen;
     private bool _pressureReported = true;
     private string _stylusName = string.Empty;
+    private long _down;
+    private long _move;
+    private long _up;
+    private long _inAir;
+    private long _outOfRange;
+    private long _droppedOutside;
+    private long _droppedButton;
+    private long _droppedNoSurface;
+    private long _emitted;
+    private long _fallbackBatches;
+    private double _lastScreenX;
+    private double _lastScreenY;
+
+    /// <summary>Счётчики для отчёта.</summary>
+    public WpfStylusDiagnostics Diagnostics => new(
+        _down, _move, _up, _inAir, _outOfRange, _droppedOutside, _droppedButton, _droppedNoSurface, _emitted, _surface, _lastScreenX, _lastScreenY, _fallbackBatches, _subscribed);
 
     /// <summary>Создаёт источник.</summary>
     /// <param name="root">Окно (или другой корень), на котором слушаются события стилуса.</param>
@@ -119,11 +166,11 @@ public sealed class WpfStylusPenSource : IPenInputSource
         }
 
         DisablePenPromotions(_root);
-        _root.PreviewStylusDown += OnDown;
-        _root.PreviewStylusMove += OnMove;
-        _root.PreviewStylusUp += OnUp;
-        _root.PreviewStylusInAirMove += OnInAirMove;
-        _root.PreviewStylusOutOfRange += OnOutOfRange;
+        _root.StylusDown += OnDown;
+        _root.StylusMove += OnMove;
+        _root.StylusUp += OnUp;
+        _root.StylusInAirMove += OnInAirMove;
+        _root.StylusOutOfRange += OnOutOfRange;
         _subscribed = true;
     }
 
@@ -134,18 +181,30 @@ public sealed class WpfStylusPenSource : IPenInputSource
             return;
         }
 
-        _root.PreviewStylusDown -= OnDown;
-        _root.PreviewStylusMove -= OnMove;
-        _root.PreviewStylusUp -= OnUp;
-        _root.PreviewStylusInAirMove -= OnInAirMove;
-        _root.PreviewStylusOutOfRange -= OnOutOfRange;
+        _root.StylusDown -= OnDown;
+        _root.StylusMove -= OnMove;
+        _root.StylusUp -= OnUp;
+        _root.StylusInAirMove -= OnInAirMove;
+        _root.StylusOutOfRange -= OnOutOfRange;
         _subscribed = false;
     }
 
     private void OnDown(object sender, StylusDownEventArgs e)
     {
-        if (!_running || e.StylusDevice is null || !IsOverCanvas(e) || IsOverButton(e.OriginalSource))
+        if (!_running || e.StylusDevice is null)
         {
+            return;
+        }
+
+        _down++;
+        if (!IsOverCanvas(e, countDrop: true))
+        {
+            return;
+        }
+
+        if (IsOverButton(e.OriginalSource))
+        {
+            _droppedButton++;
             return;
         }
 
@@ -159,6 +218,7 @@ public sealed class WpfStylusPenSource : IPenInputSource
 
     private void OnMove(object sender, StylusEventArgs e)
     {
+        _move++;
         if (_running && e.StylusDevice is { } device && _lastPoint.ContainsKey(device.Id))
         {
             Process(e, device, WpfStylusBatchKind.Move);
@@ -168,6 +228,7 @@ public sealed class WpfStylusPenSource : IPenInputSource
 
     private void OnUp(object sender, StylusEventArgs e)
     {
+        _up++;
         if (_running && e.StylusDevice is { } device && _lastPoint.ContainsKey(device.Id))
         {
             Process(e, device, WpfStylusBatchKind.Up);
@@ -179,7 +240,8 @@ public sealed class WpfStylusPenSource : IPenInputSource
 
     private void OnInAirMove(object sender, StylusEventArgs e)
     {
-        if (_running && e.StylusDevice is { } device && !_lastPoint.ContainsKey(device.Id) && IsOverCanvas(e))
+        _inAir++;
+        if (_running && e.StylusDevice is { } device && !_lastPoint.ContainsKey(device.Id) && IsOverCanvas(e, countDrop: false))
         {
             Process(e, device, WpfStylusBatchKind.Hover);
         }
@@ -187,6 +249,7 @@ public sealed class WpfStylusPenSource : IPenInputSource
 
     private void OnOutOfRange(object sender, StylusEventArgs e)
     {
+        _outOfRange++;
         if (!_running || e.StylusDevice is not { } device || !_lastPoint.TryGetValue(device.Id, out (double X, double Y) last))
         {
             return;
@@ -202,10 +265,15 @@ public sealed class WpfStylusPenSource : IPenInputSource
         SamplesReceived?.Invoke(_buffer.AsMemory(0, 1));
     }
 
-    private bool IsOverCanvas(StylusEventArgs e)
+    private bool IsOverCanvas(StylusEventArgs e, bool countDrop)
     {
         if (_surface is not PenSurface surface)
         {
+            if (countDrop)
+            {
+                _droppedNoSurface++;
+            }
+
             return false;
         }
 
@@ -214,7 +282,15 @@ public sealed class WpfStylusPenSource : IPenInputSource
         Point p = e.GetPosition(_root);
         double x = origin.X + (p.X * dpi.DpiScaleX) - surface.OriginXPx;
         double y = origin.Y + (p.Y * dpi.DpiScaleY) - surface.OriginYPx;
-        return surface.ContainsSurfacePoint(x, y);
+        _lastScreenX = origin.X + (p.X * dpi.DpiScaleX);
+        _lastScreenY = origin.Y + (p.Y * dpi.DpiScaleY);
+        bool inside = surface.ContainsSurfacePoint(x, y);
+        if (!inside && countDrop)
+        {
+            _droppedOutside++;
+        }
+
+        return inside;
     }
 
     private static bool IsOverButton(object? source)
@@ -267,6 +343,18 @@ public sealed class WpfStylusPenSource : IPenInputSource
             points[i] = new WpfStylusPoint(sp.X, sp.Y, sp.PressureFactor, tx, ty, barrel);
         }
 
+        // Координаты StylusPoint берутся из отображения «устройство → экран» самого WPF; в pointer-стеке оно бывает неверным
+        // (синтетическое перо и, возможно, часть драйверов). Положение пера (GetPosition) надёжно, поэтому при расхождении
+        // последней точки больше допуска пачка заменяется одной точкой в положении пера.
+        Point position = e.GetPosition(_root);
+        WpfStylusPoint tail = points[n - 1];
+        if (WpfStylusSampleConverter.NeedsPositionFallback(tail.XDip, tail.YDip, position.X, position.Y))
+        {
+            points = [tail with { XDip = position.X, YDip = position.Y }];
+            n = 1;
+            _fallbackBatches++;
+        }
+
         if (_buffer.Length < n)
         {
             _buffer = new PenSample[n * 2];
@@ -296,6 +384,7 @@ public sealed class WpfStylusPenSource : IPenInputSource
         }
 
         BatchesAccepted++;
+        _emitted += count;
         SamplesReceived?.Invoke(_buffer.AsMemory(0, count));
     }
 

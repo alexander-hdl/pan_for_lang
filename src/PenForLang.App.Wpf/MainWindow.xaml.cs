@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     private string _notice = string.Empty;
     private string _status = string.Empty;
     private bool _penHint;
+    private bool _startRequested;
     private bool _reportWritten;
     private bool _overlayVisible;
     private bool _overlayDetails;
@@ -241,10 +242,18 @@ public partial class MainWindow : Window
         _ink.Attach(source);
         source.SamplesReceived += OnSamples;
         _source = source;
+
+        // Loaded мог прийти раньше SourceInitialized: источник ещё не существовал и не был запущен.
+        if (_startRequested)
+        {
+            UpdateSurface();
+            _ = source.StartAsync(CancellationToken.None).AsTask();
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _startRequested = true;
         SchedulePlacement();
         UpdateSurface();
         if (_source is not null)
@@ -767,6 +776,7 @@ public partial class MainWindow : Window
             SourceMode = _options.Source.ToString(),
             PenDevicePresent = _penDevicePresentCached,
             WpfPressureReported = (_source as WpfStylusPenSource)?.PressureReported,
+            WpfStylus = (_source as WpfStylusPenSource)?.Diagnostics,
             DeviceProduct = _source?.Device?.Product,
             TiltReported = _source?.Device?.Tilt ?? false,
             Monitors = _monitors,
@@ -837,7 +847,7 @@ public partial class MainWindow : Window
 
     private void RefreshPanel()
     {
-        bool hint = PenHints.PenArrivesAsMouse(_penDevicePresentCached, _options.Source == PenSourceMode.Mouse, _meter.Snapshot().ContactSamples, _wpfMouseDowns);
+        bool hint = PenHints.PenArrivesAsMouse(_penDevicePresentCached, _options.Source == PenSourceMode.Mouse, _meter.Snapshot().ContactSamples, _wpfMouseDowns, _wpfStylusMoves + _wpfStylusDowns);
         if (hint != _penHint)
         {
             _penHint = hint;
@@ -902,6 +912,13 @@ public partial class MainWindow : Window
         if (_suppression is InkSuppressionResult sup)
         {
             text.AppendLine(inv, $"Ink suppression: tablet property {(sup.TabletPropertySet ? "set" : "FAILED")}, feedback off {sup.FeedbackSettingsApplied}/{WindowInkSuppressor.PenFeedbackTypes.Count}{(sup.Errors.Count > 0 ? " (" + sup.Errors[0] + ")" : string.Empty)}");
+        }
+
+        if (_source is WpfStylusPenSource wpfSource)
+        {
+            WpfStylusDiagnostics w = wpfSource.Diagnostics;
+            text.AppendLine(inv, $"WPF stylus source: down {w.Down}, move {w.Move}, up {w.Up}, in-air {w.InAir}, out-of-range {w.OutOfRange}; dropped: outside canvas {w.DroppedOutsideCanvas}, over button {w.DroppedOverButton}, no surface {w.DroppedNoSurface}; emitted {w.SamplesEmitted}, position fallback batches {w.FallbackBatches}");
+            text.AppendLine(inv, $"  canvas {(w.LastSurface is PenSurface ws ? $"{ws.WidthPx:0}x{ws.HeightPx:0} at ({ws.OriginXPx:0},{ws.OriginYPx:0})" : "-")}; last event screen px ({w.LastPointScreenX:0.#}, {w.LastPointScreenY:0.#})");
         }
 
         if (_source is Win32PointerPenSource win32)

@@ -17,6 +17,7 @@
   <ItemGroup>
     <!-- Чистые части (конвертация, владение, выбор монитора) тестируются на фейковых структурах. -->
     <InternalsVisibleTo Include="PenForLang.Platform.Windows.Tests" />
+    <InternalsVisibleTo Include="PenForLang.App.Wpf.StylusTests" />
   </ItemGroup>
 
 </Project>

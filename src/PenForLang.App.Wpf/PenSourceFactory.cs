@@ -49,8 +49,9 @@ internal static class PenHints
 
     /// <summary>
     /// Устройство-перо есть, но ни одной точки пера не пришло, а мышиные нажатия пришли: драйвер отдаёт перо как мышь.
+    /// Если WPF видел события стилуса (<paramref name="wpfStylusEvents"/> &gt; 0), перо до окна доходит как перо, а точек нет по другой причине — подсказка ложная.
     /// В режиме мыши (разработка) подсказка не нужна.
     /// </summary>
-    public static bool PenArrivesAsMouse(bool penDevicePresent, bool sourceIsMouse, long penContactSamples, long mouseDowns) =>
-        penDevicePresent && !sourceIsMouse && penContactSamples == 0 && mouseDowns > 0;
+    public static bool PenArrivesAsMouse(bool penDevicePresent, bool sourceIsMouse, long penContactSamples, long mouseDowns, long wpfStylusEvents) =>
+        penDevicePresent && !sourceIsMouse && penContactSamples == 0 && mouseDowns > 0 && wpfStylusEvents == 0;
 }

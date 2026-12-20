@@ -138,6 +138,13 @@ public static class WpfStylusSampleConverter
         return prev + ((end - prev) * (index + 1) / count);
     }
 
+    /// <summary>Допуск расхождения последней точки пачки и положения пера, DIP.</summary>
+    public const double PositionToleranceDip = 1.5;
+
+    /// <summary>Нужно ли заменить пачку одной точкой в положении пера: координаты StylusPoint разошлись с <c>GetPosition</c>.</summary>
+    public static bool NeedsPositionFallback(double tailXDip, double tailYDip, double positionXDip, double positionYDip) =>
+        Math.Abs(tailXDip - positionXDip) > PositionToleranceDip || Math.Abs(tailYDip - positionYDip) > PositionToleranceDip;
+
     /// <summary>Наклон в градусах из «сырого» значения свойства и его разрешения (единиц на градус); 0 или меньше — значение уже в градусах.</summary>
     public static float TiltDegrees(int raw, float resolution) => resolution > 0f ? raw / resolution : raw;
 }

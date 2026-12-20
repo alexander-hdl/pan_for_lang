@@ -173,4 +173,14 @@ public class WpfStylusSampleConverterTests
     {
         Assert.Equal(expected, WpfStylusSampleConverter.TiltDegrees(raw, resolution));
     }
+
+    [Theory]
+    [InlineData(100, 50, 100.5, 50.5, false)]
+    [InlineData(100, 50, 101.4, 50, false)]
+    [InlineData(-1857, 40, 496, 40, true)] // StylusPoint «уехал» относительно положения пера
+    [InlineData(100, 50, 100, 53, true)]
+    public void Position_fallback_triggers_when_the_tail_point_disagrees_with_the_pen_position(double tx, double ty, double px, double py, bool expected)
+    {
+        Assert.Equal(expected, WpfStylusSampleConverter.NeedsPositionFallback(tx, ty, px, py));
+    }
 }

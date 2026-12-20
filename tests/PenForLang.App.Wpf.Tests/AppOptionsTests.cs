@@ -157,14 +157,15 @@ public class AppOptionsTests
     }
 
     [Theory]
-    [InlineData(true, false, 0, 5, true)]
-    [InlineData(true, false, 3, 5, false)] // точки пера пришли — подсказка не нужна
-    [InlineData(false, false, 0, 5, false)] // устройства-пера нет
-    [InlineData(true, true, 0, 5, false)] // режим мыши
-    [InlineData(true, false, 0, 0, false)] // ничего не нажимали
-    public void Pen_as_mouse_hint_needs_a_pen_device_no_pen_samples_and_mouse_downs(bool pen, bool mouseSource, long contact, long mouseDowns, bool expected)
+    [InlineData(true, false, 0, 5, 0, true)]
+    [InlineData(true, false, 3, 5, 0, false)] // точки пера пришли — подсказка не нужна
+    [InlineData(false, false, 0, 5, 0, false)] // устройства-пера нет
+    [InlineData(true, true, 0, 5, 0, false)] // режим мыши
+    [InlineData(true, false, 0, 0, 0, false)] // ничего не нажимали
+    [InlineData(true, false, 0, 45, 3584, false)] // WPF видел стилус: перо приходит как перо, подсказка ложная
+    public void Pen_as_mouse_hint_needs_a_pen_device_no_pen_samples_mouse_downs_and_no_wpf_stylus_events(bool pen, bool mouseSource, long contact, long mouseDowns, long stylusEvents, bool expected)
     {
-        Assert.Equal(expected, PenHints.PenArrivesAsMouse(pen, mouseSource, contact, mouseDowns));
+        Assert.Equal(expected, PenHints.PenArrivesAsMouse(pen, mouseSource, contact, mouseDowns, stylusEvents));
         Assert.Contains("Windows Ink", PenHints.PenAsMouseText, StringComparison.Ordinal);
     }
 

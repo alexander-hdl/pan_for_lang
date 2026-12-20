@@ -31,6 +31,7 @@ public partial class MainWindow : Window, IPenHost
     private readonly string _contentProblem = string.Empty;
 
     private HwndSource? _hwndSource;
+    private bool _startRequested;
     private IPenInputSource? _source;
     private IReadOnlyList<MonitorDescription> _monitors = [];
     private PenMonitorChoice _choice = new(null, PenMonitorChoiceSource.None, null, 0);
@@ -145,11 +146,17 @@ public partial class MainWindow : Window, IPenHost
                 break;
         }
 
+        if (_startRequested)
+        {
+            _ = _source.StartAsync(CancellationToken.None).AsTask();
+        }
+
         RecordView.Initialize(_vm.Record, _content, this, _options.XHeightMm, showTip: !_options.UseMouse);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _startRequested = true;
         if (_source is not null)
         {
             await _source.StartAsync(CancellationToken.None);

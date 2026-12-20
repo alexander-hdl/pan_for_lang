@@ -113,6 +113,8 @@ public partial class LessonWindow : Window
 
     internal LiveInkLayer InkLayer => _ink;
 
+    internal PenWindowHost Host => _host;
+
     internal TemplateHighlightLayer HighlightLayer => _highlight;
 
     internal TemplateHighlightLayer CueLayer => _cue;
