@@ -41,6 +41,8 @@ public static class AllowedGraph
             ],
             // PenProbe (V0.5b) — диагностика: чистое Win32-окно без WPF; из продукта берёт только выбор монитора пера.
             [Prefix + "Tools.PenProbe"] = [Prefix + "Platform.Windows"],
+            // PenProbeWpf (V0.5c) — диагностика: то же, что PenProbe, но в окне WPF (сравнение уровней перехвата).
+            [Prefix + "Tools.PenProbeWpf"] = [Prefix + "Platform.Windows"],
         };
 
     /// <summary>
@@ -51,6 +53,7 @@ public static class AllowedGraph
     [
         Prefix + "Platform.Windows",
         Prefix + "Tools.PenProbe",
+        Prefix + "Tools.PenProbeWpf",
     ];
 
     /// <summary>Доменные проекты (R2): ARCHITECTURE.md §2.4. Перечислены и будущие: проверяются те, что уже существуют.</summary>

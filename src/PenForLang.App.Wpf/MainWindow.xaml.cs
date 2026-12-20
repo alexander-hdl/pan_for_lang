@@ -235,7 +235,7 @@ public partial class MainWindow : Window
         WindowInkSuppressor.Attach(_hwndSource);
 
         _penDevicePresentCached = _devices.Any(d => d.IsPen);
-        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, this, _hwndSource);
+        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, this, _hwndSource, _options.PenHook, _options.MouseInPointer);
 
         // Живые чернила подписываются первыми: точки рисуются раньше, чем статистика и запись.
         _ink.Attach(source);

@@ -28,6 +28,16 @@ if errorlevel 1 (
   exit /b 1
 )
 rmdir /s /q publish\penprobe-tmp
+rem PenProbeWpf (V0.5c, the same probe inside a WPF window: where WM_POINTER disappears) - same rule.
+if exist publish\penprobewpf-tmp rmdir /s /q publish\penprobewpf-tmp
+dotnet publish tools\PenForLang.Tools.PenProbeWpf -c Release -r win-x64 --self-contained -o publish\penprobewpf-tmp
+if errorlevel 1 exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File build\merge-publish.ps1 -Source publish\penprobewpf-tmp -Target publish\win-x64
+if errorlevel 1 (
+  echo ERROR: PenProbeWpf publish conflicts with the main package, see above.
+  exit /b 1
+)
+rmdir /s /q publish\penprobewpf-tmp
 if exist publish\PenForLang-V0-win-x64.zip del publish\PenForLang-V0-win-x64.zip
 powershell -NoProfile -Command "Compress-Archive -Path 'publish\win-x64\*' -DestinationPath 'publish\PenForLang-V0-win-x64.zip'"
 if errorlevel 1 exit /b 1

@@ -12,6 +12,7 @@ namespace PenForLang.Platform.Windows;
 public abstract class HwndPenSourceBase : IPenInputSource
 {
     private HwndSource? _source;
+    private MessageTap? _tap;
     private bool _running;
 
     /// <summary>Создаёт источник.</summary>
@@ -47,8 +48,10 @@ public abstract class HwndPenSourceBase : IPenInputSource
     protected nint Hwnd => _source?.Handle ?? 0;
 
     /// <summary>Подключает хук к окну. Один источник — одно окно.</summary>
+    /// <param name="source">Источник HWND окна.</param>
+    /// <param name="level">Уровень перехвата (V0.5c, диагностика); по умолчанию — <c>HwndSource.AddHook</c>.</param>
     /// <exception cref="InvalidOperationException">Источник уже подключён.</exception>
-    public void Attach(HwndSource source)
+    public void Attach(HwndSource source, PenHookLevel level = PenHookLevel.HwndHook)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (_source is not null)
@@ -57,7 +60,14 @@ public abstract class HwndPenSourceBase : IPenInputSource
         }
 
         _source = source;
-        source.AddHook(Hook);
+        if (level == PenHookLevel.HwndHook)
+        {
+            source.AddHook(Hook);
+        }
+        else
+        {
+            _tap = new MessageTap(level, source.Handle, (hwnd, msg, wParam, lParam) => _running && OnMessage(hwnd, msg, wParam, lParam));
+        }
     }
 
     /// <inheritdoc />
@@ -93,6 +103,8 @@ public abstract class HwndPenSourceBase : IPenInputSource
         if (_source is not null)
         {
             _source.RemoveHook(Hook);
+            _tap?.Dispose();
+            _tap = null;
             _source = null;
         }
 

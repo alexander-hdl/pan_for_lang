@@ -119,7 +119,7 @@ internal sealed class PenWindowHost : IAsyncDisposable
         WindowInkSuppressor.Attach(_hwndSource);
 
         _penDevicePresent = devices.Any(d => d.IsPen);
-        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, _window, _hwndSource);
+        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, _window, _hwndSource, _options.PenHook, _options.MouseInPointer);
         source.SamplesReceived += OnSamples;
         _source = source;
         _window.PreviewMouseDown += (_, _) =>

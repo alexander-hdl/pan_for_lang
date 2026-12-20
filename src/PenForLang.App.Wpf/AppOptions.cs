@@ -1,4 +1,5 @@
 using System.Globalization;
+using PenForLang.Platform.Windows;
 
 namespace PenForLang.App.Wpf;
 
@@ -13,6 +14,9 @@ namespace PenForLang.App.Wpf;
 /// <item><c>--wpf-pointer</c> — синоним <c>--source wpf-pointer</c>: <c>WpfStylusPenSource</c> в pointer-стеке WPF
 /// (<c>EnablePointerSupport=true</c>).</item>
 /// <item><c>--win32</c> — синоним <c>--source win32</c>: прежний <c>Win32PointerPenSource</c> (WM_POINTER в хуке окна, стилус WPF отключён, ADR-003).</item>
+/// <item><c>--pen-hook hwnd|filter|subclass|getmessage</c> (V0.5c) — на каком уровне Win32/мышиные источники перехватывают сообщения окна
+/// (по умолчанию <c>hwnd</c> = <c>HwndSource.AddHook</c>; остальные — раньше: очередь потока, сабкласс, <c>WH_GETMESSAGE</c>).</item>
+/// <item><c>--mip on|off</c> (V0.5c) — после создания окна принудительно вызвать <c>EnableMouseInPointer</c> (диагностика).</item>
 /// <item><c>--windowed</c> — не разворачивать окно на весь монитор пера и не ставить поверх остальных (удобно при отладке).</item>
 /// <item><c>--monitor &lt;N&gt;</c> — принудительно открыть окно на мониторе номер N (нумерация и имена — в панели и отчёте).</item>
 /// <item><c>--exit-after &lt;секунды&gt;</c> — закрыть окно само через указанное время (для проверок и защиты от «застрявшего» киоска).</item>
@@ -48,6 +52,8 @@ namespace PenForLang.App.Wpf;
 /// <param name="Language">Язык интерфейса урока (<c>ru</c>, <c>en</c>).</param>
 /// <param name="Letter">Буква урока (a, i, t).</param>
 /// <param name="Source">Выбранный источник пера.</param>
+/// <param name="PenHook">Уровень перехвата сообщений для хуковых источников (V0.5c, <c>--pen-hook hwnd|filter|subclass|getmessage</c>).</param>
+/// <param name="MouseInPointer">Принудительно включить/выключить <c>EnableMouseInPointer</c> после создания окна (V0.5c, <c>--mip on|off</c>); <c>null</c> — не трогать.</param>
 public sealed record AppOptions(
     bool UseMouse,
     bool KeepWpfStylus,
@@ -66,7 +72,9 @@ public sealed record AppOptions(
     bool Sandbox = false,
     string Language = "ru",
     string Letter = "a",
-    PenSourceMode Source = PenSourceMode.WpfPointer)
+    PenSourceMode Source = PenSourceMode.WpfPointer,
+    PenHookLevel PenHook = PenHookLevel.HwndHook,
+    bool? MouseInPointer = null)
 {
     /// <summary>Имя переключателя WPF, отключающего WISP/стилус (ARCHITECTURE.md §7.1).</summary>
     public const string DisableStylusSwitch = "Switch.System.Windows.Input.Stylus.DisableStylusAndTouchSupport";
@@ -92,6 +100,8 @@ public sealed record AppOptions(
         bool sandbox = false;
         string language = "ru";
         string letter = "a";
+        PenHookLevel penHook = PenHookLevel.HwndHook;
+        bool? mip = null;
         var unknown = new List<string>();
 
         for (int i = 0; i < args.Count; i++)
@@ -115,6 +125,30 @@ public sealed record AppOptions(
                     if (i + 1 < args.Count && TryParseSource(args[i + 1], out PenSourceMode parsed))
                     {
                         source = parsed;
+                        i++;
+                    }
+                    else
+                    {
+                        unknown.Add(arg);
+                    }
+
+                    break;
+                case "--pen-hook":
+                    if (i + 1 < args.Count && PenHookLevels.TryParse(args[i + 1], out PenHookLevel parsedHook))
+                    {
+                        penHook = parsedHook;
+                        i++;
+                    }
+                    else
+                    {
+                        unknown.Add(arg);
+                    }
+
+                    break;
+                case "--mip":
+                    if (i + 1 < args.Count && args[i + 1].ToLowerInvariant() is "on" or "off")
+                    {
+                        mip = args[i + 1].Equals("on", StringComparison.OrdinalIgnoreCase);
                         i++;
                     }
                     else
@@ -255,7 +289,7 @@ public sealed record AppOptions(
             source == PenSourceMode.Mouse,
             source is PenSourceMode.WpfStylus or PenSourceMode.WpfPointer,
             source == PenSourceMode.WpfPointer,
-            windowed, exitAfter, monitor, reportDir, unknown, dev, penLogDir, contentDir, latency, xHeightMm, pressureWidth, sandbox, language, letter, source);
+            windowed, exitAfter, monitor, reportDir, unknown, dev, penLogDir, contentDir, latency, xHeightMm, pressureWidth, sandbox, language, letter, source, penHook, mip);
     }
 
     /// <summary>Разбирает значение <c>--source</c> (<c>win32</c>, <c>wpf-stylus</c>, <c>wpf-pointer</c>, <c>mouse</c>).</summary>

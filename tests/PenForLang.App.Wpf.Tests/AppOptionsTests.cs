@@ -6,6 +6,22 @@ namespace PenForLang.App.Wpf.Tests;
 public class AppOptionsTests
 {
     [Fact]
+    public void Pen_hook_and_mip_flags_are_parsed_and_default_to_off()
+    {
+        AppOptions defaults = AppOptions.Parse([]);
+        Assert.Equal(PenForLang.Platform.Windows.PenHookLevel.HwndHook, defaults.PenHook);
+        Assert.Null(defaults.MouseInPointer);
+
+        AppOptions options = AppOptions.Parse(["--source", "win32", "--pen-hook", "filter", "--mip", "off"]);
+        Assert.Equal(PenForLang.Platform.Windows.PenHookLevel.ThreadFilter, options.PenHook);
+        Assert.False(options.MouseInPointer);
+        Assert.Empty(options.UnknownArguments);
+
+        AppOptions bad = AppOptions.Parse(["--pen-hook", "nope", "--mip", "maybe"]);
+        Assert.Equal(2, bad.UnknownArguments.Count(a => a is "--pen-hook" or "--mip"));
+    }
+
+    [Fact]
     public void Defaults_are_pen_mode_fullscreen_with_the_wpf_pointer_source()
     {
         AppOptions options = AppOptions.Parse([]);

@@ -23,17 +23,22 @@ internal static class PenSourceFactory
     /// <param name="clock">Монотонные часы.</param>
     /// <param name="window">Окно (корень событий стилуса WPF).</param>
     /// <param name="hwndSource">Источник HWND окна.</param>
-    public static IPenInputSource Create(PenSourceMode mode, IMonotonicClock clock, Window window, HwndSource hwndSource)
+    public static IPenInputSource Create(PenSourceMode mode, IMonotonicClock clock, Window window, HwndSource hwndSource, PenHookLevel level = PenHookLevel.HwndHook, bool? mouseInPointer = null)
     {
+        if (mouseInPointer is bool mip)
+        {
+            _ = MouseInPointerMode.TrySet(mip);
+        }
+
         switch (mode)
         {
             case PenSourceMode.Mouse:
                 var mouse = new MousePenSource(clock);
-                mouse.Attach(hwndSource);
+                mouse.Attach(hwndSource, level);
                 return mouse;
             case PenSourceMode.Win32:
                 var win32 = new Win32PointerPenSource(clock);
-                win32.Attach(hwndSource);
+                win32.Attach(hwndSource, level);
                 return win32;
             default:
                 return new WpfStylusPenSource(window, clock);
