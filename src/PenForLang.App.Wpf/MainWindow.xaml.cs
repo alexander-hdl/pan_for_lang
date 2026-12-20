@@ -53,7 +53,8 @@ public partial class MainWindow : Window
     private string _letter = "a";
 
     private HwndSource? _hwndSource;
-    private HwndPenSourceBase? _source;
+    private IPenInputSource? _source;
+    private bool _penDevicePresentCached;
     private IReadOnlyList<MonitorDescription> _monitors = [];
     private IReadOnlyList<PointerDeviceDescription> _devices = [];
     private PenMonitorChoice _monitorChoice = new(null, PenMonitorChoiceSource.None, null, 0);
@@ -68,6 +69,7 @@ public partial class MainWindow : Window
     private string? _reportPath;
     private string _notice = string.Empty;
     private string _status = string.Empty;
+    private bool _penHint;
     private bool _reportWritten;
     private bool _overlayVisible;
     private bool _overlayDetails;
@@ -189,7 +191,7 @@ public partial class MainWindow : Window
         }
 
         PenDeviceInfo device = _source?.Device
-            ?? new PenDeviceInfo("unknown", _options.UseMouse ? PenSourceKind.Mouse : PenSourceKind.Win32Pointer, null, null, null, false, PenTimestampKind.Qpc);
+            ?? new PenDeviceInfo("unknown", PenSourceFactory.KindFor(_options.Source), null, null, null, false, PenTimestampKind.Qpc);
         Version os = Environment.OSVersion.Version;
         return SandboxLayout.Header(
             typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "0.0.0",
@@ -232,10 +234,8 @@ public partial class MainWindow : Window
         _suppression = WindowInkSuppressor.Apply(_hwndSource.Handle);
         WindowInkSuppressor.Attach(_hwndSource);
 
-        HwndPenSourceBase source = _options.UseMouse
-            ? new MousePenSource(_clock)
-            : new Win32PointerPenSource(_clock);
-        source.Attach(_hwndSource);
+        _penDevicePresentCached = _devices.Any(d => d.IsPen);
+        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, this, _hwndSource);
 
         // Живые чернила подписываются первыми: точки рисуются раньше, чем статистика и запись.
         _ink.Attach(source);
@@ -452,7 +452,8 @@ public partial class MainWindow : Window
     {
         // В полосе ребёнка — только буква и короткое «Сохранено»; номер попытки и счётчик «Заново» — в dev-оверлее.
         string status = "'" + _letter + "'" + (_savedFlash is null ? string.Empty : "  " + _savedFlash);
-        StatusText.Text = _status.Length > 0 ? status + "  [" + _status + "]" : status;
+        string note = string.Join("; ", new[] { _status, _penHint ? PenHints.PenAsMouseText : string.Empty }.Where(x => x.Length > 0));
+        StatusText.Text = note.Length > 0 ? status + "  [" + note + "]" : status;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -762,7 +763,10 @@ public partial class MainWindow : Window
             AppVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "?",
             StylusDisabledSwitch = stylusOff,
             PointerSupportSwitch = pointerSupport,
-            SourceKind = _source?.Kind.ToString() ?? (_options.UseMouse ? "Mouse" : "Win32Pointer"),
+            SourceKind = _source?.Kind.ToString() ?? PenSourceFactory.KindFor(_options.Source).ToString(),
+            SourceMode = _options.Source.ToString(),
+            PenDevicePresent = _penDevicePresentCached,
+            WpfPressureReported = (_source as WpfStylusPenSource)?.PressureReported,
             DeviceProduct = _source?.Device?.Product,
             TiltReported = _source?.Device?.Tilt ?? false,
             Monitors = _monitors,
@@ -833,6 +837,13 @@ public partial class MainWindow : Window
 
     private void RefreshPanel()
     {
+        bool hint = PenHints.PenArrivesAsMouse(_penDevicePresentCached, _options.Source == PenSourceMode.Mouse, _meter.Snapshot().ContactSamples, _wpfMouseDowns);
+        if (hint != _penHint)
+        {
+            _penHint = hint;
+            RefreshStatus();
+        }
+
         OverlayBorder.Visibility = _overlayVisible ? Visibility.Visible : Visibility.Collapsed;
         if (!_overlayVisible)
         {

@@ -26,7 +26,11 @@ internal sealed class PenWindowHost : IAsyncDisposable
     private readonly List<string> _errors = [];
 
     private HwndSource? _hwndSource;
-    private HwndPenSourceBase? _source;
+    private IPenInputSource? _source;
+    private bool _penDevicePresent;
+    private long _penContactSamples;
+    private long _mouseDowns;
+    private bool _hintShown;
     private IReadOnlyList<MonitorDescription> _monitors = [];
     private PenMonitorChoice _choice = new(null, PenMonitorChoiceSource.None, null, 0);
     private PenSurface? _surface;
@@ -60,7 +64,16 @@ internal sealed class PenWindowHost : IAsyncDisposable
     /// <summary>Описание устройства: настоящее после старта источника, иначе заглушка по виду источника.</summary>
     public PenDeviceInfo Device =>
         _source?.Device
-        ?? new PenDeviceInfo("unknown", _options.UseMouse ? PenSourceKind.Mouse : PenSourceKind.Win32Pointer, null, null, null, false, PenTimestampKind.Qpc);
+        ?? new PenDeviceInfo("unknown", PenSourceFactory.KindFor(_options.Source), null, null, null, false, PenTimestampKind.Qpc);
+
+    /// <summary>Выбранный источник пера.</summary>
+    public PenSourceMode SourceMode => _options.Source;
+
+    /// <summary>Подсказка «перо приходит как мышь» (или <c>null</c>).</summary>
+    public string? PenHint => _hintShown ? PenHints.PenAsMouseText : null;
+
+    /// <summary>Подсказка появилась или исчезла.</summary>
+    public event Action? HintChanged;
 
     /// <summary>Монитор пера.</summary>
     public MonitorDescription? Monitor => _choice.Monitor;
@@ -105,10 +118,15 @@ internal sealed class PenWindowHost : IAsyncDisposable
         WindowInkSuppressor.Apply(_hwndSource.Handle);
         WindowInkSuppressor.Attach(_hwndSource);
 
-        HwndPenSourceBase source = _options.UseMouse ? new MousePenSource(_clock) : new Win32PointerPenSource(_clock);
-        source.Attach(_hwndSource);
+        _penDevicePresent = devices.Any(d => d.IsPen);
+        IPenInputSource source = PenSourceFactory.Create(_options.Source, _clock, _window, _hwndSource);
         source.SamplesReceived += OnSamples;
         _source = source;
+        _window.PreviewMouseDown += (_, _) =>
+        {
+            _mouseDowns++;
+            EvaluateHint();
+        };
     }
 
     /// <summary>Запускает источник (из <c>Loaded</c>).</summary>
@@ -176,7 +194,29 @@ internal sealed class PenWindowHost : IAsyncDisposable
         }
     }
 
-    private void OnSamples(ReadOnlyMemory<PenSample> samples) => SamplesReceived?.Invoke(samples);
+    private void OnSamples(ReadOnlyMemory<PenSample> samples)
+    {
+        foreach (PenSample sample in samples.Span)
+        {
+            if (sample.IsContact)
+            {
+                _penContactSamples++;
+            }
+        }
+
+        EvaluateHint();
+        SamplesReceived?.Invoke(samples);
+    }
+
+    private void EvaluateHint()
+    {
+        bool show = PenHints.PenArrivesAsMouse(_penDevicePresent, _options.Source == PenSourceMode.Mouse, _penContactSamples, _mouseDowns);
+        if (show != _hintShown)
+        {
+            _hintShown = show;
+            HintChanged?.Invoke();
+        }
+    }
 
     /// <summary>Целевой прямоугольник окна в физических px: весь монитор пера или (в оконном режиме) его центральная часть.</summary>
     private MonitorRect? TargetBounds()

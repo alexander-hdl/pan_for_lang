@@ -85,6 +85,7 @@ public partial class LessonWindow : Window
 
         Topmost = !options.Windowed;
         _host.SamplesReceived += OnSamples;
+        _host.HintChanged += RefreshUi;
         _host.SurfaceChanged += ApplyLayout;
         SourceInitialized += (_, _) =>
         {
@@ -366,6 +367,11 @@ public partial class LessonWindow : Window
     private List<string> DiagnosticLines()
     {
         List<string> lines = [.. _errors, .. _host.Errors];
+        if (_host.PenHint is { } hint)
+        {
+            lines.Add(hint);
+        }
+
         if (_options.UnknownArguments.Count > 0)
         {
             lines.Add("Unknown arguments: " + string.Join(' ', _options.UnknownArguments));

@@ -6,14 +6,16 @@ namespace PenForLang.App.Wpf.Tests;
 public class AppOptionsTests
 {
     [Fact]
-    public void Defaults_are_pen_mode_fullscreen_with_wpf_stylus_disabled()
+    public void Defaults_are_pen_mode_fullscreen_with_the_wpf_pointer_source()
     {
         AppOptions options = AppOptions.Parse([]);
 
+        // V0.5b: временно по умолчанию wpf-pointer (WpfStylusPenSource в pointer-стеке WPF).
+        Assert.Equal(PenSourceMode.WpfPointer, options.Source);
         Assert.False(options.UseMouse);
-        Assert.False(options.KeepWpfStylus);
+        Assert.True(options.KeepWpfStylus);
         Assert.False(options.Windowed);
-        Assert.False(options.WpfPointer);
+        Assert.True(options.WpfPointer);
         Assert.Null(options.ExitAfter);
         Assert.Null(options.MonitorIndex);
         Assert.Null(options.ReportDirectory);
@@ -49,10 +51,10 @@ public class AppOptionsTests
     [Fact]
     public void Flags_are_recognised_case_insensitively()
     {
-        AppOptions options = AppOptions.Parse(["--MOUSE", "--wpf-stylus", "--Windowed", "--exit-after", "2.5"]);
+        AppOptions options = AppOptions.Parse(["--wpf-stylus", "--MOUSE", "--Windowed", "--exit-after", "2.5"]);
 
         Assert.True(options.UseMouse);
-        Assert.True(options.KeepWpfStylus);
+        Assert.False(options.KeepWpfStylus);
         Assert.True(options.Windowed);
         Assert.Equal(TimeSpan.FromSeconds(2.5), options.ExitAfter);
         Assert.Empty(options.UnknownArguments);
@@ -114,5 +116,65 @@ public class AppOptionsTests
 
         Assert.NotNull(launchers);
         Assert.Equal("PreserveNewest", (string?)launchers.Attribute("CopyToPublishDirectory"));
+    }
+
+    [Theory]
+    [InlineData("--source", "win32", PenSourceMode.Win32, false, false)]
+    [InlineData("--source", "wpf-stylus", PenSourceMode.WpfStylus, true, false)]
+    [InlineData("--source", "wpf-pointer", PenSourceMode.WpfPointer, true, true)]
+    [InlineData("--source", "MOUSE", PenSourceMode.Mouse, false, false)]
+    [InlineData("--win32", null, PenSourceMode.Win32, false, false)]
+    [InlineData("--wpf-stylus", null, PenSourceMode.WpfStylus, true, false)]
+    [InlineData("--wpf-pointer", null, PenSourceMode.WpfPointer, true, true)]
+    [InlineData("--mouse", null, PenSourceMode.Mouse, false, false)]
+    public void Source_flags_and_synonyms_select_the_source_and_the_wpf_switches(string flag, string? value, PenSourceMode expected, bool keepStylus, bool pointerStack)
+    {
+        AppOptions options = AppOptions.Parse(value is null ? [flag] : [flag, value]);
+
+        Assert.Equal(expected, options.Source);
+        Assert.Equal(expected == PenSourceMode.Mouse, options.UseMouse);
+        Assert.Equal(keepStylus, options.KeepWpfStylus);
+        Assert.Equal(pointerStack, options.WpfPointer);
+        Assert.Empty(options.UnknownArguments);
+    }
+
+    [Theory]
+    [InlineData("--source")]
+    [InlineData("--source", "pointer")]
+    public void Bad_source_is_reported_and_keeps_the_default(params string[] args)
+    {
+        AppOptions options = AppOptions.Parse(args);
+
+        Assert.Equal(PenSourceMode.WpfPointer, options.Source);
+        Assert.Contains("--source", options.UnknownArguments);
+    }
+
+    [Fact]
+    public void The_last_source_flag_wins()
+    {
+        Assert.Equal(PenSourceMode.Win32, AppOptions.Parse(["--mouse", "--source", "win32"]).Source);
+        Assert.Equal(PenSourceMode.Mouse, AppOptions.Parse(["--source", "win32", "--mouse"]).Source);
+    }
+
+    [Theory]
+    [InlineData(true, false, 0, 5, true)]
+    [InlineData(true, false, 3, 5, false)] // точки пера пришли — подсказка не нужна
+    [InlineData(false, false, 0, 5, false)] // устройства-пера нет
+    [InlineData(true, true, 0, 5, false)] // режим мыши
+    [InlineData(true, false, 0, 0, false)] // ничего не нажимали
+    public void Pen_as_mouse_hint_needs_a_pen_device_no_pen_samples_and_mouse_downs(bool pen, bool mouseSource, long contact, long mouseDowns, bool expected)
+    {
+        Assert.Equal(expected, PenHints.PenArrivesAsMouse(pen, mouseSource, contact, mouseDowns));
+        Assert.Contains("Windows Ink", PenHints.PenAsMouseText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PenSourceMode.Win32, PenForLang.Ink.PenSourceKind.Win32Pointer)]
+    [InlineData(PenSourceMode.WpfStylus, PenForLang.Ink.PenSourceKind.WpfStylus)]
+    [InlineData(PenSourceMode.WpfPointer, PenForLang.Ink.PenSourceKind.WpfStylus)]
+    [InlineData(PenSourceMode.Mouse, PenForLang.Ink.PenSourceKind.Mouse)]
+    public void Source_mode_maps_to_the_source_kind(PenSourceMode mode, PenForLang.Ink.PenSourceKind kind)
+    {
+        Assert.Equal(kind, PenSourceFactory.KindFor(mode));
     }
 }
