@@ -10,7 +10,7 @@ using EvalConfidence = PenForLang.Evaluation.Confidence;
 using EvalContext = PenForLang.Evaluation.LetterContext;
 using LearnerContext = PenForLang.Learner.LetterContext;
 
-namespace PenForLang.Testing.Evaluation;
+namespace PenForLang.Assessment;
 
 /// <summary>
 /// Шлюз оценки: настоящий оценщик (<see cref="ILetterEvaluator"/>, <see cref="IWordEvaluator"/>) за портом <see cref="IAttemptEvaluator"/>.

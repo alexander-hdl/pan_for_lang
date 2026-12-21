@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\PenForLang.Application\PenForLang.Application.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Infrastructure\PenForLang.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Evaluation\PenForLang.Evaluation.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Assessment\PenForLang.Assessment.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Platform.Windows\PenForLang.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Wpf.Controls\PenForLang.Wpf.Controls.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.App.Wpf\PenForLang.App.Wpf.csproj" />

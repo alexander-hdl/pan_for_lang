@@ -2,10 +2,11 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using PenForLang.Application.Lesson;
+using PenForLang.Core;
 using PenForLang.Learner;
 using PenForLang.Lesson.Exercises;
 
-namespace PenForLang.Testing.Evaluation;
+namespace PenForLang.Assessment;
 
 /// <summary>Запись каталога ошибок (<c>content/config/errors.json → codes[]</c>).</summary>
 /// <param name="Code">Код (<c>L1</c>, <c>P2</c>…).</param>
@@ -91,9 +92,16 @@ public sealed class ErrorCatalog
         return new ErrorCatalog(entries.ToImmutable());
     }
 
-    /// <summary>Читает каталог из файла.</summary>
-    /// <param name="path">Путь к <c>errors.json</c>.</param>
-    public static ErrorCatalog LoadFile(string path) => Parse(File.ReadAllText(path));
+    /// <summary>Читает каталог из источника контента.</summary>
+    /// <param name="source">Источник контента.</param>
+    /// <param name="path">Относительный путь к <c>errors.json</c> (обычно <c>config/errors.json</c>).</param>
+    public static ErrorCatalog Load(IContentSource source, string path)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        using Stream stream = source.Open(path);
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        return Parse(reader.ReadToEnd());
+    }
 
     /// <summary>Запись по коду или <c>null</c>.</summary>
     /// <param name="code">Код.</param>

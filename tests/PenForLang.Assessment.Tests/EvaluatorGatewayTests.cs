@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PenForLang.Application.Lesson;
+using PenForLang.Assessment;
 using PenForLang.Core;
 using PenForLang.Evaluation;
 using PenForLang.Evaluation.Config;
@@ -8,11 +9,10 @@ using PenForLang.Glyphs.Loading;
 using PenForLang.Ink;
 using PenForLang.Learner;
 using PenForLang.Lesson.Exercises;
-using PenForLang.Testing.Evaluation;
 using PenForLang.Testing.Exercises;
 using PenForLang.Testing.SynthInk;
 
-namespace PenForLang.Testing.Tests;
+namespace PenForLang.Assessment.Tests;
 
 /// <summary>Шлюз оценки (настоящий оценщик за портом), каталог ошибок и синтетическое перо.</summary>
 public class EvaluatorGatewayTests

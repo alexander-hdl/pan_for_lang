@@ -1,6 +1,7 @@
 using System.Text.Json;
 using PenForLang.Application.Lesson;
 using PenForLang.Application.Storage;
+using PenForLang.Assessment;
 using PenForLang.Core;
 using PenForLang.Core.Config;
 using PenForLang.Curriculum.Pack;
@@ -12,7 +13,6 @@ using PenForLang.Infrastructure.Storage;
 using PenForLang.Learner;
 using PenForLang.Lesson.Exercises;
 using PenForLang.Testing;
-using PenForLang.Testing.Evaluation;
 using PenForLang.Testing.Exercises;
 
 namespace PenForLang.Infrastructure.Tests;
@@ -215,7 +215,7 @@ public class LessonEndToEndTests
         ContentPack pack = load.Pack ?? throw new InvalidOperationException(string.Join("; ", load.Errors));
         StylePack style = StyleLoader.LoadOrThrow(Content.Value, "styles/zaner-bloser");
         ScoringConfig scoring = ScoringConfigLoader.Load(Content.Value);
-        var gateway = new EvaluatorGateway(style, new LetterEvaluator(scoring), new WordEvaluator(scoring), ErrorCatalog.LoadFile(Path.Combine(Support.RepoRoot(), "content", "config", "errors.json")));
+        var gateway = new EvaluatorGateway(style, new LetterEvaluator(scoring), new WordEvaluator(scoring), ErrorCatalog.Parse(File.ReadAllText(Path.Combine(Support.RepoRoot(), "content", "config", "errors.json"))));
         var host = new SyntheticPenHost(style);
         var log = new ListLessonLog();
         PauseLedgerConfig pauseConfig = PauseLedgerConfig.FromSnapshot(config);

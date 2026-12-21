@@ -37,8 +37,10 @@ public static class AllowedGraph
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation",
                 Prefix + "Platform.Windows", Prefix + "Wpf.Controls", Prefix + "Infrastructure",
             ],
-            // Testing → Application: шлюз оценки (EvaluatorGateway) реализует порт IAttemptEvaluator из Application и нужен также pfl simulate.
-            // В продукте тот же класс перенесёт корень композиции App.Wpf (он вправе ссылаться на Evaluation); Application на Evaluation ссылаться не вправе.
+            // Assessment (решение оркестратора): адаптер оценщика к порту IAttemptEvaluator из Application. Application не может
+            // ссылаться на Evaluation (граф R5), поэтому адаптер — отдельная продуктовая сборка; потребители: App.Wpf (позже) и тесты/инструменты.
+            [Prefix + "Assessment"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Application"],
+            // Testing → Application: InMemoryProgressDatabase реализует порты хранения из Application; Testing → Lesson: AutoExerciseHost.
             [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson", Prefix + "Application"],
             [Prefix + "Tools.Cli"] =
             [
@@ -65,6 +67,7 @@ public static class AllowedGraph
         Prefix + "Learner",
         Prefix + "Lesson",
         Prefix + "Reporting",
+        Prefix + "Assessment",
     ];
 
     /// <summary>Проекты с дополнительным запретом SIMD-интринсиков (A19): Evaluation и Core (Core.Geometry).</summary>
