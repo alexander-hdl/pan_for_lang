@@ -5,7 +5,7 @@ namespace PenForLang.Lesson.Exercises;
 /// история подсказок, статистика пауз (FR-4), слой учебного плана. Запись с <c>required init</c>-свойствами (рост в T0.9b не ломает вызовы).
 /// </summary>
 /// <remarks>
-/// TODO(T1.17): <c>ConfigSnapshot</c> (Core) в контекст пока не включён: числа завершения — <see cref="Completion"/>.
+/// TODO(T1.18): <c>ConfigSnapshot</c> (Core) в контекст пока не включён: числа завершения — <see cref="Completion"/>.
 /// TODO(T1.25→T0.9b): <c>IEvaluationGateway</c> (зависит от <c>EvaluationResult</c>) заменит узкий шов <see cref="Evaluation"/>.
 /// </remarks>
 public sealed record ExerciseContext
@@ -28,7 +28,7 @@ public sealed record ExerciseContext
     /// <summary>Срез учебного плана.</summary>
     public required CurriculumView Curriculum { get; init; }
 
-    /// <summary>Числа завершения попытки (FR-4); TODO(T1.17): станут частью <c>ConfigSnapshot</c>.</summary>
+    /// <summary>Числа завершения попытки (FR-4); TODO(T1.18): станут частью <c>ConfigSnapshot</c>.</summary>
     public required CompletionConfig Completion { get; init; }
 
     /// <summary>
@@ -44,7 +44,7 @@ public sealed record ExerciseContext
 public sealed record KnowledgeView
 {
     /// <summary>Пауза между показом эталона и письмом по памяти (<c>support.memoryDelaysMs</c>, по уровню).</summary>
-    public TimeSpan DefaultMemoryDelay { get; init; }
+    public required TimeSpan DefaultMemoryDelay { get; init; }
 
     /// <summary>Задержка «по памяти» для цели.</summary>
     public TimeSpan MemoryDelay(ItemRef target)

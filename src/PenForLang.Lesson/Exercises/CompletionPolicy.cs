@@ -23,7 +23,7 @@ public enum CompletionKind
 /// <summary>
 /// Политика завершения попытки (METHODOLOGY.md FR-4; ARCHITECTURE.md §5.3): «Готово», таймер или пауза T_end + прогресс + правее конца.
 /// <c>ForWord</c>, <c>ForLetter</c>, <c>ForSequence</c> и <c>Decide</c> — чистые функции (T1.25); решение по событиям пера и времени
-/// принимает <see cref="CompletionTracker"/> (время через <c>IClock</c>).
+/// принимает <see cref="CompletionTracker"/> (время через <c>IMonotonicClock</c>).
 /// </summary>
 /// <param name="Kind">Вид.</param>
 /// <param name="TEnd">Пауза после поднятия пера, после которой попытка завершается.</param>

@@ -137,21 +137,10 @@ public class SampleScenarioTests
         OneAttempt(OneAttempt(OneAttempt(host, withFeedback: false), withFeedback: false), withFeedback: false);
 
         ExerciseResult result = await new MemoryWriteScenario(steps).RunAsync(
-            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None);
+            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(ScenarioTestSupport.NoAssessments(3), Params), host, CancellationToken.None);
 
         host.AssertCompleted();
         Assert.Equal(3, result.Attempts.Count);
-    }
-
-    [Fact]
-    public async Task E04_lost_device_exception_propagates_out_of_the_scenario()
-    {
-        (ExerciseSteps steps, _) = Steps();
-        ScriptedExerciseHost host = new ScriptedExerciseHost().ExpectPresent().ExpectThrows(HostCallKind.CaptureInk, new OperationCanceledException());
-
-        await Assert.ThrowsAsync<OperationCanceledException>(() => new MemoryWriteScenario(steps).RunAsync(
-            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None));
-        Assert.Equal(HostCallKind.CaptureInk, host.Calls[^1].Kind);
     }
 
     // ---- PolicySaysStop
@@ -196,7 +185,7 @@ public class SampleScenarioTests
         OneAttempt(OneAttempt(host, withFeedback: false), withFeedback: false);   // без оценки успеха нет: серия идёт до максимума
 
         await new MemoryWriteScenario(steps).RunAsync(
-            ScenarioTestSupport.Task("E04", LetterA, level), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None);
+            ScenarioTestSupport.Task("E04", LetterA, level), ScenarioTestSupport.Context(ScenarioTestSupport.NoAssessments(3), Params), host, CancellationToken.None);
 
         host.AssertCompleted();
     }

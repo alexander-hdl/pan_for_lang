@@ -23,7 +23,7 @@ public readonly record struct LiveProgress(double Fraction, bool RightOfEnd);
 
 /// <summary>
 /// Числа завершения одного вида (<c>thresholds.json → completion.word|letter</c>, ARCHITECTURE.md §3.6).
-/// Загрузчик конфигурации (T1.17) подставляет значения; здесь литералов нет.
+/// Адаптер конфигурации (T1.18) подставляет значения; здесь литералов нет.
 /// </summary>
 /// <param name="TEndMin">Нижняя граница <c>T_end</c>.</param>
 /// <param name="TEndMedianFactor">Множитель медианы пауз.</param>
@@ -37,16 +37,83 @@ public sealed record KindCompletionConfig(
     TimeSpan TEndMax,
     double MinProgress,
     bool RequireRightOfEnd,
-    TimeSpan AskAfter);
+    TimeSpan AskAfter)
+{
+    /// <summary>Согласованность чисел проверяется при создании записи, а не посреди упражнения.</summary>
+    private bool Consistent { get; } = Ensure(TEndMin, TEndMedianFactor, TEndMax, MinProgress, AskAfter);
+
+    /// <summary>Повторная проверка для копий через <c>with</c> (конструктор у них не вызывается).</summary>
+    /// <exception cref="ArgumentException">Числа несогласованы.</exception>
+    public KindCompletionConfig Validate()
+    {
+        _ = Ensure(TEndMin, TEndMedianFactor, TEndMax, MinProgress, AskAfter);
+        return this;
+    }
+
+    private static bool Ensure(TimeSpan tEndMin, double factor, TimeSpan tEndMax, double minProgress, TimeSpan askAfter)
+    {
+        if (tEndMin <= TimeSpan.Zero)
+        {
+            throw new ArgumentException($"TEndMin ({tEndMin}) must be positive.", nameof(tEndMin));
+        }
+
+        if (tEndMin > tEndMax)
+        {
+            throw new ArgumentException($"TEndMin ({tEndMin}) must not exceed TEndMax ({tEndMax}).", nameof(tEndMax));
+        }
+
+        if (askAfter < tEndMax)
+        {
+            throw new ArgumentException($"AskAfter ({askAfter}) must not be less than TEndMax ({tEndMax}): the question would precede auto-completion.", nameof(askAfter));
+        }
+
+        if (!(minProgress > 0 && minProgress <= 1))
+        {
+            throw new ArgumentException($"MinProgress ({minProgress}) must be in (0, 1].", nameof(minProgress));
+        }
+
+        if (!(factor > 0))
+        {
+            throw new ArgumentException($"TEndMedianFactor ({factor}) must be positive.", nameof(factor));
+        }
+
+        return true;
+    }
+}
 
 /// <summary>
 /// Числа завершения попытки (FR-4).
-/// TODO(T1.17): когда появится <c>ConfigSnapshot</c> в <c>Core</c>, тип заменяется его срезом <c>thresholds.json → completion</c>.
+/// TODO(T1.18): адаптер «<c>ConfigSnapshot</c> → <see cref="CompletionConfig"/>» (срез <c>thresholds.json → completion</c>) — отдельной задачей после слияния.
 /// </summary>
 /// <param name="Word">Слово и фраза.</param>
 /// <param name="Letter">Изолированная буква.</param>
 /// <param name="PauseStatsMinSamples">Минимум наблюдений пауз, чтобы доверять медиане.</param>
-public sealed record CompletionConfig(KindCompletionConfig Word, KindCompletionConfig Letter, int PauseStatsMinSamples);
+public sealed record CompletionConfig(KindCompletionConfig Word, KindCompletionConfig Letter, int PauseStatsMinSamples)
+{
+    private bool Consistent { get; } = Ensure(Word, Letter, PauseStatsMinSamples);
+
+    /// <summary>Повторная проверка для копий через <c>with</c>.</summary>
+    /// <exception cref="ArgumentException">Числа несогласованы.</exception>
+    public CompletionConfig Validate()
+    {
+        _ = Ensure(Word, Letter, PauseStatsMinSamples);
+        Word.Validate();
+        Letter.Validate();
+        return this;
+    }
+
+    private static bool Ensure(KindCompletionConfig word, KindCompletionConfig letter, int minSamples)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        ArgumentNullException.ThrowIfNull(letter);
+        if (minSamples < 1)
+        {
+            throw new ArgumentException($"PauseStatsMinSamples ({minSamples}) must be at least 1.", nameof(minSamples));
+        }
+
+        return true;
+    }
+}
 
 /// <summary>
 /// Статистика пауз ребёнка в этом виде упражнения (<c>pause_stats</c>, FR-4).

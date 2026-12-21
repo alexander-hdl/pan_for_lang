@@ -17,6 +17,19 @@ public sealed class MemoryWriteScenario(ExerciseSteps steps) : IExerciseScenario
     {
         MemoryParams p = ctx.Params.For<MemoryParams>(Code);
         var attempts = new List<AttemptRecord>();
+        try
+        {
+            return await RunAttemptsAsync(task, ctx, host, p, attempts, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return steps.Result(task, attempts, end: ExerciseEndReason.Interrupted);   // отмена урока = прерывание; прочие исключения — ошибки
+        }
+    }
+
+    private async Task<ExerciseResult> RunAttemptsAsync(
+        TaskSpec task, ExerciseContext ctx, IExerciseHost host, MemoryParams p, List<AttemptRecord> attempts, CancellationToken ct)
+    {
         for (int i = 0; i < p.Attempts.Max && !steps.PolicySaysStop(attempts, p.Attempts.Min, ctx); i++)
         {
             await host.PresentAsync(new ShowModel(task.Target, ModelPosition.Flash, p.FlashMs), ScaffoldSpec.Guides, ct).ConfigureAwait(false);

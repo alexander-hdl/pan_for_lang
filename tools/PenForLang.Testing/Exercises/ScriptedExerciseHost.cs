@@ -404,7 +404,12 @@ public sealed class ScriptedEvaluationSeam : IAttemptEvaluationSeam
     public Task<AttemptAssessment> AssessAsync(TaskSpec task, InkAttempt ink, AttemptEvaluationMode mode, CancellationToken ct)
     {
         _modes.Add(mode);
-        return Task.FromResult(_answers.Count > 0 ? _answers.Dequeue() : AttemptAssessment.None);
+        if (_answers.Count == 0)
+        {
+            throw new InvalidOperationException("ScriptedEvaluationSeam: the answer queue is exhausted (the scenario evaluated more attempts than the test scripted).");
+        }
+
+        return Task.FromResult(_answers.Dequeue());
     }
 }
 
@@ -420,7 +425,7 @@ public static class CompletionReplay
     /// <summary>
     /// Воспроизводит штрихи: перо опускается на первом образце штриха и поднимается на последнем (в момент события часы стоят ровно на его времени);
     /// на каждом тике (<paramref name="tick"/>) вызывается <see cref="CompletionTracker.Poll"/> с прогрессом <paramref name="progressAt"/>(время от начала, мкс).
-    /// События с одним временем: сначала подъём, потом опускание (устойчивая сортировка).
+    /// События с одним временем идут в порядке вставки (устойчивая сортировка): у штриха Down раньше Up, стык «Up, затем Down следующего» сохраняется.
     /// </summary>
     public static Outcome Run(
         CompletionPolicy policy, ImmutableArray<InkStroke> strokes, Func<long, LiveProgress> progressAt, TimeSpan tick, TimeSpan duration)
@@ -437,7 +442,7 @@ public static class CompletionReplay
             events.Add((stroke.Samples[^1].TimeUs, false));
         }
 
-        events = [.. events.OrderBy(e => e.TimeUs).ThenBy(e => e.Down)];   // false (Up) раньше true (Down); OrderBy устойчива
+        events = [.. events.OrderBy(e => e.TimeUs)];   // только по времени, OrderBy устойчива: пары Down→Up одного штриха не переставляются (штрих из одного отсчёта)
         long durationUs = duration.Ticks / TimeSpan.TicksPerMicrosecond;
         long tickUs = tick.Ticks / TimeSpan.TicksPerMicrosecond;
         long nowUs = 0;

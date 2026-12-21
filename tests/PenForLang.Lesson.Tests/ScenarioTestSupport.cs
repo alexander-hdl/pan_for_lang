@@ -60,6 +60,10 @@ internal static class ScenarioTestSupport
             ],
             feedback);
 
+    /// <summary>Шов, отвечающий «оценки нет» ровно <paramref name="count"/> раз (очередь шва строгая: лишний вызов — ошибка теста).</summary>
+    public static ScriptedEvaluationSeam NoAssessments(int count) =>
+        new(Enumerable.Repeat(AttemptAssessment.None, count));
+
     public static FeedbackPlan Praise() =>
         new(FeedbackPolicyKind.ByStatus, null, ImmutableArray<FeedbackHighlight>.Empty, "praise.ok", null, ImmutableArray<FollowUpAction>.Empty);
 }

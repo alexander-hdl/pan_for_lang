@@ -127,6 +127,7 @@ public sealed class ExerciseSteps
         ArgumentNullException.ThrowIfNull(spec);
         DateTimeOffset startedAt = _clock.UtcNow;
         InkAttempt ink = await host.CaptureInkAsync(spec, ct).ConfigureAwait(false);
+        bool showAgainUsed = host.ShowAgainRequested;   // читаем сразу: флаг живёт до следующего шага хоста
 
         AttemptAssessment assessment = AttemptAssessment.None;
         if (ink.Completion is not (InkCompletion.Cancelled or InkCompletion.GiveUp))
@@ -148,7 +149,7 @@ public sealed class ExerciseSteps
             StartedAt = startedAt,
             Facts = assessment.Facts,
             Feedback = assessment.Feedback,
-            ShowAgainUsed = host.ShowAgainRequested,
+            ShowAgainUsed = showAgainUsed,
             Restarts = ink.Restarts,
             Completion = ink.Completion,
         };

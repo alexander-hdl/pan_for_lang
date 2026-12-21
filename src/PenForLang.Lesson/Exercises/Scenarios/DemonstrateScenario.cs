@@ -12,7 +12,14 @@ public sealed class DemonstrateScenario(ExerciseSteps steps) : IExerciseScenario
     /// <inheritdoc />
     public async Task<ExerciseResult> RunAsync(TaskSpec task, ExerciseContext ctx, IExerciseHost host, CancellationToken ct)
     {
-        await steps.DemonstrateAsync(task, host, ct).ConfigureAwait(false);
-        return steps.Result(task, []);
+        try
+        {
+            await steps.DemonstrateAsync(task, host, ct).ConfigureAwait(false);
+            return steps.Result(task, []);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return steps.Result(task, [], end: ExerciseEndReason.Interrupted);
+        }
     }
 }

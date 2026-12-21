@@ -45,7 +45,7 @@ public sealed class ExerciseParams
     /// <summary>Заданы ли параметры упражнения.</summary>
     public bool Has(string exerciseCode) => _byCode.ContainsKey(exerciseCode);
 
-    /// <summary>Параметры упражнения в типе <typeparamref name="T"/> (регистрируется в <see cref="LessonJsonContext"/>).</summary>
+    /// <summary>Параметры упражнения в типе <typeparamref name="T"/> (регистрируется в <see cref="ExerciseParamsJsonContext"/>).</summary>
     /// <exception cref="ExerciseParamsException">Параметров нет или они не разбираются.</exception>
     public T For<T>(string exerciseCode)
         where T : class
@@ -175,7 +175,18 @@ public sealed record AttemptRange
 /// <summary>Параметры E04 «Посмотри — запомни — пиши» (§5.4): <c>{ "flashMs": 2000, "attempts": { "min": 2, "max": 3 } }</c>.</summary>
 /// <param name="FlashMs">Сколько показывать эталон, мс.</param>
 /// <param name="Attempts">Число попыток.</param>
-public sealed record MemoryParams(int FlashMs, AttemptRange Attempts);
+public sealed record MemoryParams(int FlashMs, AttemptRange Attempts)
+{
+    private bool Consistent { get; } = Ensure(FlashMs, Attempts);
+
+    private static bool Ensure(int flashMs, AttemptRange attempts)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(flashMs, 0);
+        ArgumentNullException.ThrowIfNull(attempts);
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempts.Max, 1);
+        return true;
+    }
+}
 
 /// <summary>
 /// Source-generated JSON-контекст для <c>params.json</c> (R7): camelCase, обязательные параметры конструктора,
