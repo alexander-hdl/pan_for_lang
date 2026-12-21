@@ -102,4 +102,13 @@ public class CompletionConfigReaderTests
         var ex = Assert.Throws<ConfigException>(() => CompletionConfigReader.FromSnapshot(bad));
         Assert.Contains("thresholds.completion.word", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void HugeMilliseconds_AreReportedAsConfigError_NotOverflow()
+    {
+        ConfigSnapshot bad = ConfigSnapshot.FromRawValues(Real().Values.Select(kv =>
+            kv.Key == "thresholds.completion.letter.tEndMaxMs" ? new KeyValuePair<string, string>(kv.Key, "1e30") : kv));
+        var ex = Assert.Throws<ConfigException>(() => CompletionConfigReader.FromSnapshot(bad));
+        Assert.Contains("thresholds.completion.letter.tEndMaxMs", ex.Message, StringComparison.Ordinal);
+    }
 }

@@ -61,7 +61,20 @@ public static class CompletionConfigReader
     private static TimeSpan? Ms(ConfigSnapshot s, string key, List<string> issues)
     {
         double? ms = Read(issues, key, () => s.GetDouble(key));
-        return ms is null ? null : TimeSpan.FromMilliseconds(ms.Value);
+        if (ms is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return TimeSpan.FromMilliseconds(ms.Value);
+        }
+        catch (OverflowException)
+        {
+            issues.Add($"{key}: {ms.Value} ms is out of range of TimeSpan");
+            return null;
+        }
     }
 
     private static T? Read<T>(List<string> issues, string key, Func<T> read)
