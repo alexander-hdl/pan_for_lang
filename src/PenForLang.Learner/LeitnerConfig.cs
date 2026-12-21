@@ -30,9 +30,6 @@ public sealed record LeitnerConfig
     /// <summary>Наибольшая коробка карточки значения слова (М §8.3, D56).</summary>
     public const int MaxMeaningBox = 8;
 
-    private const string TrapFactorKey = "thresholds.trapIntervalMultiplier.factor";
-    private const string TrapUntilBoxKey = "thresholds.trapIntervalMultiplier.untilBox";
-
     /// <summary>Интервалы в днях по коробкам 2–8 (индекс — номер коробки; 0 и 1 — не определены).</summary>
     public required ImmutableArray<int> IntervalDays { get; init; }
 
@@ -58,71 +55,102 @@ public sealed record LeitnerConfig
     public static int MaxBoxFor(CardKind kind) => kind == CardKind.RecallMeaningWord ? MaxMeaningBox : MaxRegularBox;
 
     /// <summary>Читает числа из снимка.</summary>
-    /// <exception cref="KeyNotFoundException">В снимке нет нужного ключа.</exception>
-    /// <exception cref="InvalidOperationException">Значение другого типа или в нём противоречие (интервалы не растут, коробка возврата вне диапазона, и т. п.).</exception>
+    /// <exception cref="ConfigException">Нет ключа, значение другого типа или противоречивое; в сообщении — все найденные проблемы.</exception>
     public static LeitnerConfig FromSnapshot(ConfigSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        var issues = new List<string>();
         string p = ConfigKeys.LeitnerPrefix + ".";
 
         // Единственная форма коробки 1, которую умеет код: «следующая сессия».
-        string box1 = snapshot.GetString(p + "box1");
-        if (box1 != "nextSession")
+        string? box1 = Read(issues, p + "box1", () => snapshot.GetString(p + "box1"));
+        if (box1 is not null && box1 != "nextSession")
         {
-            throw new InvalidOperationException($"Config key '{p}box1' has unsupported value '{box1}': only 'nextSession' is implemented.");
+            issues.Add($"{p}box1: unsupported value '{box1}', only 'nextSession' is implemented");
         }
 
         var days = new int[MaxMeaningBox + 1];
-        for (int box = 2; box <= 6; box++)
-        {
-            days[box] = snapshot.GetInt(p + "intervalsDays." + box);
-        }
-
-        for (int box = 7; box <= MaxMeaningBox; box++)
-        {
-            days[box] = snapshot.GetInt(p + "meaningExtraIntervalsDays." + box);
-        }
-
         for (int box = 2; box <= MaxMeaningBox; box++)
         {
-            if (days[box] < 1 || (box > 2 && days[box] < days[box - 1]))
+            string key = p + (box <= MaxRegularBox ? "intervalsDays." : "meaningExtraIntervalsDays.") + box;
+            days[box] = Read(issues, key, () => snapshot.GetInt(key));
+        }
+
+        if (issues.Count == 0)
+        {
+            for (int box = 2; box <= MaxMeaningBox; box++)
             {
-                throw new InvalidOperationException($"Config '{p}intervalsDays': interval of box {box} ({days[box]}) must be positive and not less than the previous box.");
+                if (days[box] < 1 || (box > 2 && days[box] < days[box - 1]))
+                {
+                    issues.Add($"{p}intervalsDays: interval of box {box} ({days[box]}) must be positive and not less than the previous box");
+                }
             }
         }
 
-        ImmutableArray<int> requeue = snapshot.GetIntArray(p + "box0.requeueAfterTasks");
-        if (requeue.Length != 2 || requeue[0] < 1 || requeue[1] < requeue[0])
+        ImmutableArray<int> requeue = Read(issues, p + "box0.requeueAfterTasks", () => snapshot.GetIntArray(p + "box0.requeueAfterTasks"));
+        if (!requeue.IsDefault && (requeue.Length != 2 || requeue[0] < 1 || requeue[1] < requeue[0]))
         {
-            throw new InvalidOperationException($"Config key '{p}box0.requeueAfterTasks' must be [min, max] with 1 <= min <= max.");
+            issues.Add($"{p}box0.requeueAfterTasks: must be [min, max] with 1 <= min <= max");
         }
 
-        double factor = snapshot.GetDouble(TrapFactorKey);
-        if (!(factor > 0 && factor <= 1))
+        bool alsoAtEnd = Read(issues, p + "box0.alsoAtSessionEnd", () => snapshot.GetBool(p + "box0.alsoAtSessionEnd"));
+        double factor = Read(issues, ConfigKeys.TrapIntervalMultiplierFactor, () => snapshot.GetDouble(ConfigKeys.TrapIntervalMultiplierFactor));
+        int untilBox = Read(issues, ConfigKeys.TrapIntervalMultiplierUntilBox, () => snapshot.GetInt(ConfigKeys.TrapIntervalMultiplierUntilBox));
+        if (issues.Count == 0 && !(factor > 0 && factor <= 1))
         {
-            throw new InvalidOperationException($"Config key '{TrapFactorKey}' must be in (0, 1].");
+            issues.Add($"{ConfigKeys.TrapIntervalMultiplierFactor}: must be in (0, 1]");
+        }
+
+        if (untilBox < 1 || untilBox > MaxMeaningBox)
+        {
+            issues.Add($"{ConfigKeys.TrapIntervalMultiplierUntilBox}: must be in 1..{MaxMeaningBox}");
+        }
+
+        LapseRule lapse = ReadLapse(snapshot, p + "lapseBox", issues);
+        LapseRule meaningLapse = ReadLapse(snapshot, p + "meaningLapseBox", issues);
+        if (issues.Count > 0)
+        {
+            throw new ConfigException(issues);
         }
 
         return new LeitnerConfig
         {
             IntervalDays = [.. days],
-            Lapse = ReadLapse(snapshot, p + "lapseBox"),
-            MeaningLapse = ReadLapse(snapshot, p + "meaningLapseBox"),
+            Lapse = lapse,
+            MeaningLapse = meaningLapse,
             Requeue = new RequeueWindow(requeue[0], requeue[1]),
-            Box0AlsoAtSessionEnd = snapshot.GetBool(p + "box0.alsoAtSessionEnd"),
+            Box0AlsoAtSessionEnd = alsoAtEnd,
             TrapFactor = factor,
-            TrapUntilBox = snapshot.GetInt(TrapUntilBoxKey),
+            TrapUntilBox = untilBox,
         };
     }
 
-    private static LapseRule ReadLapse(ConfigSnapshot snapshot, string key)
+    private static LapseRule ReadLapse(ConfigSnapshot snapshot, string key, List<string> issues)
     {
-        var rule = new LapseRule(snapshot.GetInt(key + ".default"), snapshot.GetInt(key + ".fromBoxAtLeast"), snapshot.GetInt(key + ".toBox"));
-        if (rule.Default < 0 || rule.ToBox < 0 || rule.Default > MaxRegularBox || rule.ToBox > MaxRegularBox || rule.FromBoxAtLeast < 1)
+        var rule = new LapseRule(
+            Read(issues, key + ".default", () => snapshot.GetInt(key + ".default")),
+            Read(issues, key + ".fromBoxAtLeast", () => snapshot.GetInt(key + ".fromBoxAtLeast")),
+            Read(issues, key + ".toBox", () => snapshot.GetInt(key + ".toBox")));
+        bool valid = rule.Default >= 0 && rule.Default <= rule.ToBox && rule.ToBox <= rule.FromBoxAtLeast
+            && rule.FromBoxAtLeast >= 1 && rule.FromBoxAtLeast <= MaxMeaningBox;
+        if (!valid)
         {
-            throw new InvalidOperationException($"Config '{key}': boxes must be in 0..{MaxRegularBox} and fromBoxAtLeast >= 1.");
+            issues.Add($"{key}: must satisfy 0 <= default <= toBox <= fromBoxAtLeast <= {MaxMeaningBox} (an error must not raise the box)");
         }
 
         return rule;
+    }
+
+    private static T Read<T>(List<string> issues, string key, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException)
+        {
+            issues.Add($"{key}: {(ex is KeyNotFoundException ? "key is missing" : ex.Message)}");
+            return default!;
+        }
     }
 }

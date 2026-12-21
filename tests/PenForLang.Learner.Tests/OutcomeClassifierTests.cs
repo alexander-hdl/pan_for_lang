@@ -49,27 +49,25 @@ public class OutcomeClassifierTests
     }
 
     [Fact]
-    public void ProcessError_Soft_DoesNotDemote_ExecutionOrWrong()
+    public void ProcessError_Soft_OnlyBlocksAdvance_WhenOutcomeIsCorrect()
     {
-        var byExecution = Classify(Facts(AttemptOutcome.Correct, execution: AxisOutcome.Failed, processOk: false));
-        var byOutcome = Classify(Facts(AttemptOutcome.Wrong, execution: AxisOutcome.NotCredited, processOk: false));
-        Assert.Equal(new OutcomeVerdict(CardDecision.Keep, DecisionReason.ProcessSoft), byExecution);
-        Assert.Equal(new OutcomeVerdict(CardDecision.Keep, DecisionReason.ProcessSoft), byOutcome);
+        Assert.Equal(new OutcomeVerdict(CardDecision.Keep, DecisionReason.ProcessSoft), Classify(Facts(processOk: false)));
+        Assert.Equal(CardDecision.Advance, Classify(Facts(processOk: true)).Decision);
     }
 
     [Fact]
-    public void ProcessError_Hard_Demotes()
+    public void ProcessError_Soft_DoesNotSoften_ExecutionFailedOrWrong()
     {
-        Assert.Equal(new OutcomeVerdict(CardDecision.Demote, DecisionReason.ProcessHard),
-            Classify(Facts(AttemptOutcome.Wrong, execution: AxisOutcome.Failed, processOk: false), hard: true));
+        Assert.Equal(CardDecision.Demote, Classify(Facts(AttemptOutcome.Correct, execution: AxisOutcome.Failed, processOk: false)).Decision);
+        Assert.Equal(CardDecision.Demote, Classify(Facts(AttemptOutcome.Wrong, selection: AxisOutcome.NotCredited, execution: AxisOutcome.Failed, processOk: false)).Decision);
+        Assert.Equal(CardDecision.Demote, Classify(Facts(AttemptOutcome.Wrong, execution: AxisOutcome.NotCredited, processOk: false)).Decision);
     }
 
     [Fact]
-    public void ProcessOk_TrueOrUnknown_ExecutionFailure_StillDemotes()
+    public void ProcessError_Hard_Demotes_EvenWithCorrectOutcome()
     {
-        // Правило мягких ошибок не должно «прощать» ошибку формы при верном процессе.
-        Assert.Equal(CardDecision.Demote, Classify(Facts(AttemptOutcome.Wrong, execution: AxisOutcome.Failed, processOk: true)).Decision);
-        Assert.Equal(CardDecision.Demote, Classify(Facts(AttemptOutcome.Wrong, execution: AxisOutcome.Failed, processOk: null)).Decision);
+        Assert.Equal(new OutcomeVerdict(CardDecision.Demote, DecisionReason.ProcessHard), Classify(Facts(processOk: false), hard: true));
+        Assert.Equal(CardDecision.Advance, Classify(Facts(processOk: true), hard: true).Decision);
     }
 
     [Fact]
@@ -80,18 +78,23 @@ public class OutcomeClassifierTests
     }
 
     [Fact]
-    public void ProcessError_WithCorrectOutcome_NeverAdvances()
-    {
-        Assert.Equal(CardDecision.Keep, Classify(Facts(processOk: false)).Decision);
-        Assert.Equal(CardDecision.Keep, Classify(Facts(processOk: false), hard: false).Decision);
-    }
-
-    [Fact]
-    public void GaveUp_Demotes_EvenIfOutcomeSaysCorrect()
+    public void GaveUp_DemotesMeaningCard_EvenIfOutcomeSaysCorrect_AndEvenWithLowConfidence()
     {
         Assert.Equal(new OutcomeVerdict(CardDecision.Demote, DecisionReason.GaveUp),
             Classify(Facts(kind: CardKind.RecallMeaningWord, gaveUp: true)));
+        Assert.Equal(CardDecision.Demote, Classify(Facts(kind: CardKind.RecallMeaningWord, gaveUp: true, confidence: Confidence.Low)).Decision);
         Assert.Equal(CardDecision.Advance, Classify(Facts(kind: CardKind.RecallMeaningWord, gaveUp: false)).Decision);
+    }
+
+    [Theory]
+    [InlineData(CardKind.WriteWord)]
+    [InlineData(CardKind.WriteSoundCursive)]
+    public void GaveUp_OtherCard_ChangesNothing(CardKind kind)
+    {
+        var verdict = Classify(Facts(kind: kind, gaveUp: true));
+        Assert.Equal(new OutcomeVerdict(CardDecision.Keep, DecisionReason.GaveUpOtherCard), verdict);
+        Assert.True(verdict.IsNoOp);
+        Assert.True(Classify(Facts(kind: kind, gaveUp: true, confidence: Confidence.Low)).IsNoOp);
     }
 
     [Fact]
@@ -130,7 +133,7 @@ public class OutcomeClassifierTests
     [Fact]
     public void ProcessErrorsHard_ComesFromConfiguration()
     {
-        var facts = Facts(AttemptOutcome.Wrong, execution: AxisOutcome.Failed, processOk: false);
+        var facts = Facts(processOk: false);
         var soft = OutcomeClassifier.FromSnapshot(RealSnapshot());
         var hard = OutcomeClassifier.FromSnapshot(With("thresholds.processErrorsHard", "true"));
         Assert.False(soft.ProcessErrorsHard);

@@ -23,7 +23,7 @@ public class LeitnerTests
         var t = Engine.Apply(Card(box), Facts());
         Assert.Equal(expectedBox, t.State.Box);
         Assert.Equal(Today.AddDays(expectedDays), t.State.DueOn);
-        Assert.Equal(Today, t.State.LastAdvancedOn);
+        Assert.Equal(expectedBox > box ? Today : null, t.State.LastAdvancedOn);   // на потолке коробка не выросла — продвижения нет
         Assert.Equal(AttemptOutcome.Correct, t.State.LastOutcome);
     }
 
@@ -54,7 +54,7 @@ public class LeitnerTests
 
     // Ошибка: коробка → коробка возврата. 0–3 → 1, 4–6 → 2 (М §8.3); у значения «из коробок 4–8» → 2 (М §14.4).
     [Theory]
-    [InlineData(0, 1)]
+    [InlineData(0, 0)]   // ошибка коробку не повышает
     [InlineData(1, 1)]
     [InlineData(2, 1)]
     [InlineData(3, 1)]
@@ -70,6 +70,7 @@ public class LeitnerTests
     }
 
     [Theory]
+    [InlineData(0, 0)]
     [InlineData(3, 1)]
     [InlineData(4, 2)]
     [InlineData(6, 2)]
@@ -96,7 +97,11 @@ public class LeitnerTests
     [Fact]
     public void Wrong_FromBox0_IsNotCountedAsLapse()
     {
-        Assert.Equal(0, Engine.Apply(Card(0), Facts(AttemptOutcome.Wrong)).State.Lapses);
+        var t = Engine.Apply(Card(0), Facts(AttemptOutcome.Wrong));
+        Assert.Equal(0, t.State.Lapses);
+        Assert.Equal(0, t.State.Box);
+        Assert.Equal(Today, t.State.DueOn);
+        Assert.Equal(new RequeueWindow(2, 4), t.Requeue);
     }
 
     [Theory]
@@ -112,14 +117,10 @@ public class LeitnerTests
     }
 
     [Fact]
-    public void Slow_ReschedulesDueCard_ButNotACardThatIsNotYetDue()
+    public void Slow_ReschedulesDueCard_IncludingDueExactlyToday()
     {
-        var due = Engine.Apply(Card(3, due: Today.AddDays(-1)), Facts(AttemptOutcome.Slow));
-        Assert.Equal(Today.AddDays(4), due.State.DueOn);
-
-        DateOnly later = Today.AddDays(3);
-        var notDue = Engine.Apply(Card(3, due: later), Facts(AttemptOutcome.Slow, isImplicit: true));
-        Assert.Equal(later, notDue.State.DueOn);
+        Assert.Equal(Today.AddDays(4), Engine.Apply(Card(3, due: Today.AddDays(-1)), Facts(AttemptOutcome.Slow)).State.DueOn);
+        Assert.Equal(Today.AddDays(4), Engine.Apply(Card(3, due: Today), Facts(AttemptOutcome.Slow)).State.DueOn);
     }
 
     [Fact]
@@ -132,10 +133,11 @@ public class LeitnerTests
     }
 
     [Fact]
-    public void Correct_DoesNotRequeue_ButWrongAndBox0Do()
+    public void Correct_DoesNotRequeue_ButWrongAndNewCardDo()
     {
         Assert.Null(Engine.Apply(Card(2), Facts()).Requeue);
         Assert.NotNull(Engine.Apply(Card(2), Facts(AttemptOutcome.Wrong)).Requeue);
+        Assert.Equal(new RequeueWindow(2, 4), Engine.Apply(Card(0), Facts()).Requeue);   // новая карточка: окно по коробке до перехода
     }
 
     // Ловушки: интервалы × 0,5 до первого достижения коробки 4.
@@ -161,9 +163,12 @@ public class LeitnerTests
     public void Trap_StaysOff_AfterBox4_EvenIfCardFallsBack()
     {
         var reached = Engine.Apply(Card(3, trap: true), Facts()).State;
-        var fell = Engine.Apply(reached, Facts(AttemptOutcome.Wrong)).State;
-        var again = Engine.Apply(fell with { Box = 3 }, Facts()).State;
+        Assert.False(reached.TrapBoostActive);
+        var fell = Engine.Apply(reached with { DueOn = Today }, Facts(AttemptOutcome.Wrong)).State;
+        Assert.Equal(2, fell.Box);
+        var again = Engine.Apply(fell with { DueOn = Today, LastAdvancedOn = null }, Facts()).State;
         Assert.False(again.TrapBoostActive);
+        Assert.Equal(Today.AddDays(4), again.DueOn);   // полный интервал коробки 3
     }
 
     [Fact]
@@ -176,11 +181,18 @@ public class LeitnerTests
     }
 
     [Fact]
-    public void SoftProcessError_DoesNotResetBox()
+    public void SoftProcessError_WithCorrectOutcome_BlocksAdvance_ButDoesNotResetBox()
     {
-        var t = Engine.Apply(Card(5), Facts(AttemptOutcome.Wrong, execution: AxisOutcome.Failed, processOk: false));
+        var t = Engine.Apply(Card(5), Facts(processOk: false));
         Assert.Equal(5, t.State.Box);
-        Assert.Equal(0, t.State.Lapses);
+        Assert.Equal(DecisionReason.ProcessSoft, t.Verdict.Reason);
+    }
+
+    [Fact]
+    public void ExecutionFailure_Demotes_EvenWhenProcessIsFlagged_InSoftMode()
+    {
+        var t = Engine.Apply(Card(5), Facts(AttemptOutcome.Wrong, AxisOutcome.NotCredited, AxisOutcome.Failed, processOk: false));
+        Assert.Equal(2, t.State.Box);
     }
 
     [Fact]
@@ -242,16 +254,127 @@ public class LeitnerTests
     public void MissingKey_IsReportedWithItsName()
     {
         var partial = ConfigSnapshot.FromRawValues(new Dictionary<string, string> { ["learner.leitner.box1"] = "\"nextSession\"" });
-        var ex = Assert.Throws<KeyNotFoundException>(() => LeitnerConfig.FromSnapshot(partial));
+        var ex = Assert.Throws<ConfigException>(() => LeitnerConfig.FromSnapshot(partial));
         Assert.Contains("learner.leitner.intervalsDays.2", ex.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void BrokenConfig_IsRejected()
+    [Theory]
+    [InlineData("learner.leitner.intervalsDays.4", "3")]                  // короче предыдущего
+    [InlineData("learner.leitner.box1", "\"daily\"")]
+    [InlineData("learner.leitner.box0.requeueAfterTasks", "[4,2]")]
+    [InlineData("learner.leitner.lapseBox.toBox", "9")]
+    [InlineData("learner.leitner.lapseBox.toBox", "0")]                   // toBox < default: ошибка поднимала бы коробку иначе
+    [InlineData("learner.leitner.meaningLapseBox.default", "5")]          // default больше порога fromBoxAtLeast
+    [InlineData("learner.leitner.lapseBox.default", "-1")]
+    [InlineData("thresholds.trapIntervalMultiplier.untilBox", "0")]
+    [InlineData("thresholds.trapIntervalMultiplier.untilBox", "9")]
+    [InlineData("thresholds.trapIntervalMultiplier.factor", "1.5")]
+    public void BrokenConfig_IsRejected_AsConfigException(string key, string value)
     {
-        Assert.Throws<InvalidOperationException>(() => LeitnerConfig.FromSnapshot(With("learner.leitner.intervalsDays.4", "3")));   // короче предыдущего
-        Assert.Throws<InvalidOperationException>(() => LeitnerConfig.FromSnapshot(With("learner.leitner.box1", "\"daily\"")));
-        Assert.Throws<InvalidOperationException>(() => LeitnerConfig.FromSnapshot(With("learner.leitner.box0.requeueAfterTasks", "[4,2]")));
-        Assert.Throws<InvalidOperationException>(() => LeitnerConfig.FromSnapshot(With("learner.leitner.lapseBox.toBox", "9")));
+        Assert.Throws<ConfigException>(() => LeitnerConfig.FromSnapshot(With(key, value)));
+    }
+
+    [Fact]
+    public void AllProblems_AreCollectedInOneException()
+    {
+        ConfigSnapshot bad = With("learner.leitner.box1", "\"daily\"").Overlay(new Dictionary<string, string> { ["thresholds.trapIntervalMultiplier.untilBox"] = "0" });
+        var ex = Assert.Throws<ConfigException>(() => LeitnerConfig.FromSnapshot(bad));
+        Assert.Equal(2, ex.Issues.Length);
+    }
+
+    [Fact]
+    public void DueFor_RejectsBoxOutOfRange()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Engine.DueFor(9, Today, false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Engine.DueFor(-1, Today, false));
+        Assert.Equal(Today.AddDays(120), Engine.DueFor(8, Today, false));
+    }
+
+    // --- готовность, «раз в день», время назад (М §8.1) ---
+
+    [Fact]
+    public void NewCard_CorrectTwiceInSession_AdvancesOnce()
+    {
+        var first = Engine.Apply(Card(0), Facts());
+        Assert.Equal(1, first.State.Box);
+        var second = Engine.Apply(first.State, Facts());
+        Assert.Equal(1, second.State.Box);
+        Assert.Equal(Today.AddDays(1), second.State.DueOn);
+        Assert.Equal(DecisionReason.NotDue, second.Verdict.Reason);
+    }
+
+    [Fact]
+    public void NotDueCard_IsNotChanged_ByCorrectOrWrong()
+    {
+        CardState card = Card(2, due: Today.AddDays(5));
+        var up = Engine.Apply(card, Facts(isImplicit: true));
+        var down = Engine.Apply(card with { Box = 3 }, Facts(AttemptOutcome.Wrong, isImplicit: true));
+        Assert.Same(card, up.State);
+        Assert.Equal(DecisionReason.NotDue, up.Verdict.Reason);
+        Assert.Equal(3, down.State.Box);
+        Assert.Equal(Today.AddDays(5), down.State.DueOn);
+        Assert.Null(down.Requeue);
+    }
+
+    [Fact]
+    public void DueExactlyToday_IsReady_AndTomorrowIsNot()
+    {
+        Assert.Equal(3, Engine.Apply(Card(2, due: Today), Facts()).State.Box);
+        Assert.Equal(2, Engine.Apply(Card(2, due: Today.AddDays(1)), Facts()).State.Box);
+    }
+
+    [Fact]
+    public void AlreadyAdvancedToday_BlocksSecondAdvance_ButNotDemotion()
+    {
+        CardState card = Card(3) with { LastAdvancedOn = Today };
+        var up = Engine.Apply(card, Facts());
+        Assert.Same(card, up.State);
+        Assert.Equal(DecisionReason.AlreadyAdvancedToday, up.Verdict.Reason);
+        Assert.Equal(1, Engine.Apply(card, Facts(AttemptOutcome.Wrong)).State.Box);
+    }
+
+    [Fact]
+    public void ClockWentBack_LeavesCardUnchanged_WithoutException()
+    {
+        CardState card = Card(3, due: Today.AddDays(-9)) with { LastAdvancedOn = Today.AddDays(2) };
+        var t = Engine.Apply(card, Facts(AttemptOutcome.Wrong));
+        Assert.Same(card, t.State);
+        Assert.Equal(DecisionReason.ClockWentBack, t.Verdict.Reason);
+    }
+
+    [Fact]
+    public void MonthAndYearBoundaries_AreCalendarArithmetic()
+    {
+        var endOfYear = new DateOnly(2026, 12, 20);
+        var facts = Facts() with { LocalDate = endOfYear };
+        Assert.Equal(new DateOnly(2027, 1, 19), Engine.Apply(Card(5, due: endOfYear), facts).State.DueOn);   // +30
+        var leap = Facts() with { LocalDate = new DateOnly(2028, 2, 20) };
+        Assert.Equal(new DateOnly(2028, 3, 7), Engine.Apply(Card(4, due: new DateOnly(2028, 2, 20)), leap).State.DueOn);   // +16, в феврале 29 дней
+    }
+
+    // --- записываемый исход: итог решения, а не сырой исход ---
+
+    [Fact]
+    public void LastOutcome_FollowsDecision_NotRawOutcome()
+    {
+        var gaveUp = Engine.Apply(Card(3, CardKind.RecallMeaningWord), Facts(kind: CardKind.RecallMeaningWord, gaveUp: true));
+        Assert.Equal(AttemptOutcome.Wrong, gaveUp.State.LastOutcome);
+        var selection = Engine.Apply(Card(3), Facts(selection: AxisOutcome.Failed));
+        Assert.Equal(AttemptOutcome.Wrong, selection.State.LastOutcome);
+        var softened = Engine.Apply(Card(3), Facts(processOk: false));   // сырое «верно», решение «оставить»
+        Assert.Equal(AttemptOutcome.Slow, softened.State.LastOutcome);
+    }
+
+    // --- Lapse и MeaningLapse различимы ---
+
+    [Fact]
+    public void MeaningLapse_AndLapse_AreDistinguished()
+    {
+        ConfigSnapshot s = With("learner.leitner.meaningLapseBox.toBox", "3")
+            .Overlay(new Dictionary<string, string> { ["learner.leitner.meaningLapseBox.fromBoxAtLeast"] = "5" });
+        var engine = Create(s);
+        Assert.Equal(3, engine.Apply(Card(6, CardKind.RecallMeaningWord), Facts(AttemptOutcome.Wrong, kind: CardKind.RecallMeaningWord)).State.Box);
+        Assert.Equal(2, engine.Apply(Card(6), Facts(AttemptOutcome.Wrong)).State.Box);
+        Assert.Equal(1, engine.Apply(Card(4, CardKind.RecallMeaningWord), Facts(AttemptOutcome.Wrong, kind: CardKind.RecallMeaningWord)).State.Box);   // ниже порога 5
     }
 }
