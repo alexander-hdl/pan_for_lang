@@ -151,6 +151,7 @@ public sealed class ExerciseSteps
             Level = task.Level,
             StartedAt = startedAt,
             Facts = assessment.Facts,
+            Extras = assessment.Extras,
             Feedback = assessment.Feedback,
             ShowAgainUsed = showAgainUsed,
             Restarts = ink.Restarts,

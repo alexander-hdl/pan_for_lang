@@ -27,9 +27,8 @@ public static class AllowedGraph
             [Prefix + "Lesson"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Learner"], // до T0.9b: без Evaluation.Abstractions
             [Prefix + "Reporting"] = [Prefix + "Core", Prefix + "Learner", Prefix + "Glyphs"],
             [Prefix + "Application"] = [Prefix + "Core", Prefix + "Lesson", Prefix + "Reporting"],
-            // Решение оркестратора, отступление от §2.3 (R4): порты хранения T1.35 ещё не объявлены в Application,
-            // поэтому Infrastructure временно ссылается на Learner напрямую. Уберётся, когда порты переедут в Application.
-            [Prefix + "Infrastructure"] = [Prefix + "Core", Prefix + "Application", Prefix + "Learner"],
+            // Порты хранения лежат в Application (R5); типы Learner Infrastructure получает транзитивно (Application → Lesson → Learner).
+            [Prefix + "Infrastructure"] = [Prefix + "Core", Prefix + "Application"],
             [Prefix + "Evaluation"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"], // v0: без Evaluation.Abstractions
             [Prefix + "Platform.Windows"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Application"],
             [Prefix + "Wpf.Controls"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"],

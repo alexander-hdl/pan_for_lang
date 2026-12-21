@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Core.Config;
 using PenForLang.Infrastructure.Storage;
@@ -209,7 +210,7 @@ public class DatabaseTests
         using SqliteProgressDatabase database = Support.Open(db);
         using IProgressTransaction tx = database.Begin();
         long profile = Support.NewProfile(tx);
-        AttemptRecord attempt = EndToEndSupport.Attempt(new ItemId("letter/zaner-bloser/a"), Support.Day0, PenForLang.Core.SupportLevel.L2, 0);
+        StoredAttemptRecord attempt = EndToEndSupport.Attempt(new ItemId("letter/zaner-bloser/a"), Support.Day0, PenForLang.Core.SupportLevel.L2, 0);
         Assert.Throws<SqliteException>(() => tx.Attempts.Insert(profile, 12345, attempt));
         Assert.Equal(0, tx.Attempts.Count(profile));
     }

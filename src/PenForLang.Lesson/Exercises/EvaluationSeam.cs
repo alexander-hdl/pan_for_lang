@@ -30,6 +30,12 @@ public enum AttemptEvaluationMode
 /// <param name="Feedback">План обратной связи; <c>null</c> — показывать нечего.</param>
 public sealed record AttemptAssessment(IReadOnlyList<AttemptFacts> Facts, FeedbackPlan? Feedback)
 {
+    /// <summary>
+    /// Добавки к фактам (форма, режим, стоп-ошибка…) параллельно <see cref="Facts"/>, по индексу. Пусто — добавок нет,
+    /// и потребитель берёт значения по умолчанию.
+    /// </summary>
+    public IReadOnlyList<AttemptStatusExtras> Extras { get; init; } = [];
+
     /// <summary>Оценки нет.</summary>
     public static AttemptAssessment None { get; } = new([], null);
 }

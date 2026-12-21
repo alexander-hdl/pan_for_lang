@@ -74,6 +74,9 @@ public sealed record AttemptRecord
     /// <summary>Факты по элементам.</summary>
     public IReadOnlyList<AttemptFacts> Facts { get; init; } = [];
 
+    /// <summary>Добавки к фактам для правил статусов, параллельно <see cref="Facts"/> (по индексу); пусто — нет.</summary>
+    public IReadOnlyList<AttemptStatusExtras> Extras { get; init; } = [];
+
     /// <summary>Показанная обратная связь.</summary>
     public FeedbackPlan? Feedback { get; init; }
 
