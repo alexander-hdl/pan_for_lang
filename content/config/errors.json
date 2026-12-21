@@ -1,0 +1,23 @@
+{
+  "schema": "pfl.config.errors/1",
+  "version": "1.0.0",
+  // Каталог кодов (М §7.3 v1.1 с поправками A04): приоритет, класс, ось, стоповость по режиму и контексту, ключ фразы.
+  // Это фрагмент из ARCHITECTURE.md §3.6; полный каталог пополняется в T1.30. Флаг process:true вместе с processErrorsHard = false даёт исход slow (М §8.3).
+  "codes": [
+    { "code": "L1",  "priority": 1,  "axis": "selection", "stop": { "dictation": true, "copy": true },  "phrase": "fb.xscript" },
+    { "code": "L2",  "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": false }, "phrase": "fb.otherLatin" },
+    { "code": "L2m", "priority": 6,  "axis": "execution", "stop": { "dictation": false, "copy": false }, "phrase": "fb.humpsOrLoop" },
+    { "code": "L3",  "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": true },  "phrase": "fb.missingLetter" },
+    { "code": "L4",  "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": true },  "phrase": "fb.extraLetter" },
+    { "code": "L5",  "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": false }, "phrase": "fb.grapheme" },
+    { "code": "L5v", "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": false }, "phrase": "fb.vowel" },
+    { "code": "L6",  "priority": 2,  "axis": "selection", "stop": { "dictation": true, "copy": false }, "phrase": "fb.transcriptionSign" },
+    { "code": "Var", "priority": 13, "axis": "none",      "stop": false, "kind": "info", "phrase": null },
+    { "code": "P1",  "priority": 3,  "axis": "execution", "stop": { "isolated": true, "wordFirst": true }, "process": true, "phrase": "fb.start", "live": true },
+    { "code": "P2",  "priority": 3,  "axis": "execution", "stop": { "isolated": true, "wordFirst": true, "wordInner": true }, "process": true, "phrase": "fb.direction", "live": true },
+    { "code": "P4",  "priority": 4,  "axis": "execution", "stop": { "isolated": "strokeExtraAtLeast:2" }, "phrase": "fb.pieces" },
+    { "code": "J1",  "priority": 5,  "axis": "execution", "stop": false, "phrase": "fb.joinLift" },
+    { "code": "D4",  "priority": 12, "axis": "none",      "stop": false, "kind": "info", "phrase": "fb.deferredTiming" },
+    { "code": "K4",  "priority": 11, "axis": "execution", "stop": false, "phrase": "fb.retouch", "enabledFrom": "fluency" }
+  ]
+}

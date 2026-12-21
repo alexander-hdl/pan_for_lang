@@ -1,0 +1,49 @@
+{
+  "schema": "pfl.config.learner/1",
+  "version": "1.0.0",
+  // Числа М §8.1–8.3, §4.1, §4.5, §14 (v1.3), значения из ARCHITECTURE.md §3.6. «Э» — инженерное стартовое значение.
+  "status": {   // М §8.2
+    "familiar":  { "correctFromMemory": 1 },
+    "mastered":  { "correctFromMemory": 3, "distinctDays": 2, "minForm": 0.70, "requiresDictation": true },
+    "stable":    { "headMinBox": 4, "headMinIntervalDays": 7, "cleanLastN": 10, "minContexts": 3 },
+    "automated": { "sprintsInRow": 2, "minForm": 0.60 },
+    "capital":   { "isolatedCorrect": 2, "distinctDays": 2, "phraseStartUses": 2,
+                   "processWindow": 10,   // единственный владелец окна заглавных
+                   "processShare": 0.80, "minForm": 0.65 },
+    "joinFamily":{ "correctInstances": 5, "distinctPairs": 3, "distinctDays": 2, "jf9": { "correctInstances": 3, "distinctPairs": 2 } },
+    "word":      { "correctDictations": 2, "distinctDays": 2, "extraLiftsAllowed": 1, "leaveActiveAtBox": 3, "meaningBox": 3 },   // v1.3: М §14.1, §14.4
+    "demote":    { "masteredToFamiliarStopErrorsInRow": 2 }
+  },
+  "implicitCredit": {   // М §8.1
+    "dictationAxes": ["selection", "execution"], "copyAxes": ["execution"],
+    "onlyIfDue": true, "maxAdvancesPerDay": 1, "paperChangesBoxes": false,
+    "meaningRecall": { "axes": ["selection", "execution"], "alsoCredits": "write:word" },   // v1.3: E39 (М §8.1, §14.4)
+    "encounterCopy": { "axes": ["execution"] }                                              // копия в E37 — как E15
+  },
+  "leitner": {   // М §8.3; v1.3: коробки 7–8 только у recall:meaning>word (D56). Единственный владелец интервалов Leitner
+    "box0": { "requeueAfterTasks": [2, 4], "alsoAtSessionEnd": true },
+    "box1": "nextSession",
+    "intervalsDays": { "2": 2, "3": 4, "4": 8, "5": 16, "6": 30 },   // 6 — «30 дней и более» (М §8.3)
+    "meaningExtraIntervalsDays": { "7": 60, "8": 120 },
+    "meaningLapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 }   // М §14.4
+  },
+  "vocab": {   // М §14; всё — «Э», если не оговорено
+    "newPerWeekMax": 10,                  // §14.8 (до 2 за занятие — thresholds.json → activeWords.newPerSessionMax)
+    "newPerSessionInC3": 1,               // §14.8
+    "maxNewPerTheme": 1,                  // #46, D57; категория = themes слова
+    "minTasksBetweenE37AndE38": 3,        // §14.3
+    "e38Options": [3, 4],                 // E38
+    "stage2HintLetters": [1, 2],          // §14.3: первые 1–2 буквы
+    "correctGraphemeShare": 0.5,          // §14.4: верна хотя бы половина графем
+    "requeueAfterTasks": [2, 4],          // §14.4, §8.4 п.8
+    "meaningErrorsToMnemonic": 3,         // §14.6, D55; E41 не чаще 1 за занятие
+    "soundCard": { "afterErrorsInRow": 2 },                // E40: после 2 ошибок подряд в E32 или E17 на звуке
+    "dictationSlots": 5, "dictationPictureSlotsMax": 2,    // §14.8: единственный владелец (до 2 из 5 слов диктанта картинкой)
+    "minContextsForMastery": 2,           // #48, §14.5 п.5: фразы или картинки
+    "miniSessionMinutes": 5,              // §14.8
+    "delayedCheck": { "weeks": [6, 12], "recentWords": 10, "recentAgeWeeks": [1, 2], "olderWords": 10, "olderAgeWeeks": 4 },   // §14.9
+    "voices": { "encounter": "fixed", "dictation": "rotate", "soundDiscrimination": "rotate" }   // D54; E38 и повторы E39 — М не уточняет (уточнить)
+  },
+  "repairCycle": { "triggerSessionsWithProcessError": 2, "speedCheckAfterDays": 2, "flagAfterCycles": 3 },   // М §4.5
+  "idealLearnerCheck": { "masteredWithinSessions": 4, "block1WithinSessions": 7 }   // проверка симуляции (М §12.1)
+}

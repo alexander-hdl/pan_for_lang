@@ -1,0 +1,13 @@
+{
+  "schema": "pfl.config.scheduler/1",
+  "version": "1.0.0",
+  // Планировщик занятий. В ARCHITECTURE.md §3.6 заданы только перечисленные ниже числа (М §6.1, §14.8).
+  // УТОЧНИТЬ (в архитектуре значений нет, не выдуманы): структура занятий regular/practice/check/final, длительность E41 (в М её нет),
+  // веса покрытия, правила перемешивания.
+  // «До 2 из 5 слов диктанта картинкой» — число лежит в learner.json → vocab.dictationSlots / dictationPictureSlotsMax, здесь не повторяется.
+  "taskDurationsSec": { "E37": 30, "E38": 10, "E39": 45, "E40": 30 },   // М §6.1, §14
+  "blockReplacements": {   // М §14.8
+    "block3": { "replace": "E15", "with": "E37" },
+    "block4": { "replacePartOf": "E14", "with": "E38" }
+  }
+}
