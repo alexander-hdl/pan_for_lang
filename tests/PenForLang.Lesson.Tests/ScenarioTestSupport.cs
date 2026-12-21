@@ -3,11 +3,14 @@ using PenForLang.Core;
 using PenForLang.Learner;
 using PenForLang.Lesson.Exercises;
 using PenForLang.Lesson.Feedback;
+using PenForLang.Testing.Exercises;
 
 namespace PenForLang.Lesson.Tests;
 
 internal static class ScenarioTestSupport
 {
+    public static readonly IReadOnlySet<string> Catalog = new HashSet<string> { "E01", "E02", "E04", "E14a" };
+
     public static TaskSpec Task(string code, ItemRef target, SupportLevel level = SupportLevel.L3) => new()
     {
         Id = new TaskId(1),
@@ -25,7 +28,7 @@ internal static class ScenarioTestSupport
     {
         ExerciseParams p = paramsJson is null
             ? ExerciseParams.Empty
-            : ExerciseParamsLoader.Load(new InMemoryContentSource().Add(ExerciseParamsLoader.DefaultPath, paramsJson));
+            : ExerciseParamsLoader.Load(new InMemoryContentSource().Add(ExerciseParamsLoader.DefaultPath, paramsJson), Catalog);
         return new ExerciseContext
         {
             Knowledge = new KnowledgeView { DefaultMemoryDelay = TimeSpan.FromSeconds(3) },
@@ -35,7 +38,7 @@ internal static class ScenarioTestSupport
             Pauses = PauseStats.Empty,
             Curriculum = new CurriculumView(),
             Completion = CompletionPolicyTests.Config,
-            Evaluation = evaluation ?? NoEvaluationSeam.Instance,
+            Evaluation = evaluation ?? new ScriptedEvaluationSeam([]),
         };
     }
 

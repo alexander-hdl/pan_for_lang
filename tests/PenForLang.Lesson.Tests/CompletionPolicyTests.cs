@@ -15,10 +15,10 @@ public class CompletionPolicyTests
     internal static readonly CompletionConfig Config = new(
         Word: new KindCompletionConfig(
             TimeSpan.FromMilliseconds(2500), 3.0, TimeSpan.FromMilliseconds(6000), 0.90, RequireRightOfEnd: true,
-            TimeSpan.FromMilliseconds(6000), 0.90),
+            TimeSpan.FromMilliseconds(6000)),
         Letter: new KindCompletionConfig(
             TimeSpan.FromMilliseconds(1200), 3.0, TimeSpan.FromMilliseconds(6000), 0.95, RequireRightOfEnd: false,
-            TimeSpan.FromMilliseconds(6000), 0.95),
+            TimeSpan.FromMilliseconds(6000)),
         PauseStatsMinSamples: 10);
 
     private static PauseStats Stats(double medianSeconds, int samples = 10) => new(samples, TimeSpan.FromSeconds(medianSeconds));
@@ -112,10 +112,44 @@ public class CompletionPolicyTests
     [Fact]
     public void Decide_asks_when_progress_is_enough_but_pen_is_not_right_of_end()
     {
-        // Расширение FR-4: иначе такая попытка не завершалась бы и не спрашивала — «висела» до «Готово».
         CompletionPolicy policy = CompletionPolicy.ForWord(PauseStats.Empty, Config);
 
         Assert.Equal(CompletionDecision.Ask, policy.Decide(TimeSpan.FromSeconds(30), new LiveProgress(0.97, RightOfEnd: false)));
+    }
+
+    [Fact]
+    public void Letter_with_progress_between_threshold_and_one_and_pen_left_of_end_is_asked()
+    {
+        // Буква: RequireRightOfEnd выключено в тестовой конфигурации; включаем явно — полный прогресс, перо левее конца.
+        CompletionPolicy policy = CompletionPolicy.ForLetter(PauseStats.Empty, Config) with { RequireRightOfEnd = true };
+
+        Assert.Equal(CompletionDecision.Ask, policy.Decide(policy.AskAfter + TimeSpan.FromMilliseconds(1), new LiveProgress(0.97, false)));
+        Assert.Equal(CompletionDecision.Continue, policy.Decide(policy.AskAfter, new LiveProgress(0.97, false)));
+        Assert.Equal(CompletionDecision.Complete, policy.Decide(policy.TEnd + TimeSpan.FromMilliseconds(1), new LiveProgress(0.97, true)));
+    }
+
+    [Fact]
+    public void Inconsistent_parameters_are_rejected_at_creation()
+    {
+        CompletionPolicy ok = CompletionPolicy.ForWord(PauseStats.Empty, Config);
+
+        static CompletionPolicy Make(TimeSpan tEnd, TimeSpan askAfter, TimeSpan? timer = null) =>
+            new(CompletionKind.Word, tEnd, 0.9, true, askAfter, true, true, timer);
+
+        // AskAfter меньше TEnd: вопрос появился бы прямо перед автозавершением.
+        Assert.Throws<ArgumentException>(() => Make(ok.TEnd, ok.TEnd - TimeSpan.FromMilliseconds(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Make(TimeSpan.Zero, TimeSpan.FromSeconds(6)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Make(ok.TEnd, ok.AskAfter, TimeSpan.Zero));
+        Assert.Equal(ok.TEnd, Make(ok.TEnd, ok.TEnd).AskAfter);   // граница допустима
+
+        // ForWord по конфигурации с AskAfter < TEnd.
+        var bad = Config with { Word = Config.Word with { AskAfter = TimeSpan.FromMilliseconds(1000) } };
+        Assert.Throws<ArgumentException>(() => CompletionPolicy.ForWord(PauseStats.Empty, bad));
+
+        // `with` конструктор не вызывает: несогласованную копию ловит Validate, а трекер вызывает его сам.
+        CompletionPolicy copy = ok with { AskAfter = ok.TEnd - TimeSpan.FromMilliseconds(1) };
+        Assert.Throws<ArgumentException>(copy.Validate);
+        Assert.Throws<ArgumentException>(() => new CompletionTracker(copy, new FakeMonotonicClock()));
     }
 
     [Fact]
@@ -125,27 +159,45 @@ public class CompletionPolicyTests
 
         Assert.Equal(CompletionDecision.Continue, policy.Decide(TimeSpan.FromHours(1), new LiveProgress(1, true)));
         Assert.False(policy.RestartButton);
+        Assert.False(policy.DoneButton);
         Assert.Equal(TimeSpan.FromSeconds(30), policy.Timer);
     }
 
     // ---- Логи пера с длинными паузами: не завершается преждевременно и не висит вечно
 
     [Fact]
-    public void Long_pause_inside_the_word_does_not_finish_the_attempt_early()
+    public void Slow_child_pause_shorter_than_T_end_does_not_finish_the_attempt_early()
     {
-        // Ребёнок с медленным темпом: медиана 2 с → T_end = 6 с (верхняя граница). Пауза 5 с посреди слова при прогрессе 50% — не конец.
+        // Медиана 2 с → T_end = 6 с (верхняя граница). Пауза 5 с посреди слова при прогрессе 50% — не конец.
         CompletionPolicy policy = CompletionPolicy.ForWord(Stats(2.0), Config);
         ImmutableArray<InkStroke> strokes = Strokes((0.0, 2.0), (7.0, 9.0));
         Func<long, LiveProgress> progress = Progress((0, 0.2, false), (2.0, 0.5, false), (7.0, 0.7, false), (9.0, 0.97, true));
 
         CompletionReplay.Outcome outcome = CompletionReplay.Run(policy, strokes, progress, Tick, TimeSpan.FromSeconds(30));
 
-        // Завершение — только после последнего штриха (9 с) и T_end (6 с), не в паузе 2…7 с.
         Assert.NotNull(outcome.CompletedAt);
         Assert.True(outcome.CompletedAt > TimeSpan.FromSeconds(9) + policy.TEnd);
         Assert.True(outcome.CompletedAt <= TimeSpan.FromSeconds(9) + policy.TEnd + (2 * Tick));
         Assert.Equal(InkCompletion.Pause, outcome.Reason);
         Assert.Empty(outcome.AskTimes);
+    }
+
+    [Fact]
+    public void Long_pause_inside_the_word_longer_than_T_end_with_low_progress_asks_once_and_does_not_finish()
+    {
+        // Медиана 0,5 с → T_end = 2,5 с. Пауза 7 с (2…9 с) — дольше T_end и дольше AskAfter, но прогресс 50%: не завершать, спросить один раз.
+        CompletionPolicy policy = CompletionPolicy.ForWord(Stats(0.5), Config);
+        ImmutableArray<InkStroke> strokes = Strokes((0.0, 2.0), (9.0, 11.0));
+        Func<long, LiveProgress> progress = Progress((0, 0.2, false), (2.0, 0.5, false), (9.0, 0.7, false), (11.0, 0.97, true));
+
+        CompletionReplay.Outcome outcome = CompletionReplay.Run(policy, strokes, progress, Tick, TimeSpan.FromSeconds(30));
+
+        TimeSpan ask = Assert.Single(outcome.AskTimes);
+        Assert.True(ask > TimeSpan.FromSeconds(2) + policy.AskAfter);
+        Assert.True(ask < TimeSpan.FromSeconds(9));   // вопрос — внутри паузы и исчез, когда ребёнок снова написал
+        Assert.NotNull(outcome.CompletedAt);          // а дописав, слово завершилось по паузе
+        Assert.True(outcome.CompletedAt > TimeSpan.FromSeconds(11) + policy.TEnd);
+        Assert.Equal(InkCompletion.Pause, outcome.Reason);
     }
 
     [Fact]
@@ -179,7 +231,7 @@ public class CompletionPolicyTests
     [Fact]
     public void Writing_again_hides_the_question_and_a_later_pause_asks_again()
     {
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), clock);
         var low = new LiveProgress(0.4, false);
         tracker.Start();
@@ -202,7 +254,7 @@ public class CompletionPolicyTests
     [Fact]
     public void KeepWriting_restarts_the_pause_countdown()
     {
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), clock);
         var low = new LiveProgress(0.4, false);
         tracker.PenDown();
@@ -221,7 +273,7 @@ public class CompletionPolicyTests
     [Fact]
     public void Long_wait_before_the_first_stroke_is_not_a_completion_or_a_question()
     {
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), clock);
         tracker.Start();
 
@@ -234,7 +286,7 @@ public class CompletionPolicyTests
     [Fact]
     public void Sprint_ends_only_by_timer_even_while_the_pen_is_down()
     {
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(CompletionPolicy.ForSequence(TimeSpan.FromSeconds(30)), clock);
         tracker.Start();
         tracker.PenDown();
@@ -249,37 +301,12 @@ public class CompletionPolicyTests
     // ---- Кнопки
 
     [Fact]
-    public void Done_button_works_any_time_and_latches_the_reason()
-    {
-        var clock = new FakeClock();
-        var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), clock);
-        tracker.PenDown();
-
-        tracker.Done();
-        clock.Advance(TimeSpan.FromMinutes(1));
-
-        Assert.Equal(InkCompletion.DoneButton, tracker.Reason);
-        Assert.Equal(CompletionDecision.Complete, tracker.Poll(new LiveProgress(0, false)));
-        Assert.Equal(InkCompletion.DoneButton, tracker.Reason); // повторный опрос не подменяет причину
-    }
-
-    [Fact]
-    public void Confirming_the_question_gives_AskedConfirmed()
-    {
-        var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), new FakeClock());
-
-        tracker.ConfirmAsk();
-
-        Assert.Equal(InkCompletion.AskedConfirmed, tracker.Reason);
-    }
-
-    [Fact]
     public void GiveUp_requires_AllowGiveUp()
     {
         CompletionPolicy forbidden = CompletionPolicy.ForWord(PauseStats.Empty, Config);
-        Assert.Throws<InvalidOperationException>(() => new CompletionTracker(forbidden, new FakeClock()).GiveUp());
+        Assert.Throws<InvalidOperationException>(() => new CompletionTracker(forbidden, new FakeMonotonicClock()).GiveUp());
 
-        var tracker = new CompletionTracker(forbidden with { AllowGiveUp = true }, new FakeClock());
+        var tracker = new CompletionTracker(forbidden with { AllowGiveUp = true }, new FakeMonotonicClock());
         tracker.GiveUp();
         Assert.Equal(InkCompletion.GiveUp, tracker.Reason);
     }
@@ -287,7 +314,7 @@ public class CompletionPolicyTests
     [Fact]
     public void Restart_is_inactive_while_the_pen_is_down_and_counts_otherwise()
     {
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config), clock);
         tracker.PenDown();
 
@@ -308,10 +335,164 @@ public class CompletionPolicyTests
     public void Restart_button_can_be_disabled_by_the_policy()
     {
         var tracker = new CompletionTracker(
-            CompletionPolicy.ForWord(PauseStats.Empty, Config) with { RestartButton = false }, new FakeClock());
+            CompletionPolicy.ForWord(PauseStats.Empty, Config) with { RestartButton = false }, new FakeMonotonicClock());
         tracker.PenDown();
         tracker.PenUp();
 
         Assert.False(tracker.Restart());
+    }
+
+    // ---- Трекер: события пера, кнопки, границы
+
+    private static (CompletionTracker Tracker, FakeMonotonicClock Clock) NewTracker(CompletionPolicy? policy = null)
+    {
+        var clock = new FakeMonotonicClock();
+        return (new CompletionTracker(policy ?? CompletionPolicy.ForWord(PauseStats.Empty, Config), clock), clock);
+    }
+
+    [Fact]
+    public void Pen_cancel_acts_like_pen_up_so_a_lost_pen_does_not_freeze_the_attempt()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        var low = new LiveProgress(0.4, false);
+        tracker.PenDown();
+        Assert.False(tracker.CanRestart);
+
+        tracker.PenCancel();   // захват указателя потерян, PenUp не придёт
+
+        Assert.True(tracker.CanRestart);
+        clock.Advance(TimeSpan.FromSeconds(7));
+        Assert.Equal(CompletionDecision.Ask, tracker.Poll(low));
+    }
+
+    [Fact]
+    public void Pause_exactly_T_end_is_not_yet_a_completion_on_the_tracker()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        var done = new LiveProgress(0.99, true);
+        tracker.PenDown();
+        tracker.PenUp();
+
+        clock.Advance(Config.Word.TEndMin);
+        Assert.Equal(CompletionDecision.Continue, tracker.Poll(done));
+        Assert.Null(tracker.Reason);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(CompletionDecision.Complete, tracker.Poll(done));
+        Assert.Equal(InkCompletion.Pause, tracker.Reason);
+    }
+
+    [Fact]
+    public void Done_button_works_any_time_and_latches_the_reason()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        tracker.PenDown();
+
+        tracker.Done();
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(InkCompletion.DoneButton, tracker.Reason);
+        Assert.Equal(CompletionDecision.Complete, tracker.Poll(new LiveProgress(0, false)));
+        Assert.Equal(InkCompletion.DoneButton, tracker.Reason);
+    }
+
+    [Fact]
+    public void Done_requires_the_Done_button_flag()
+    {
+        (CompletionTracker tracker, _) = NewTracker(CompletionPolicy.ForWord(PauseStats.Empty, Config) with { DoneButton = false });
+
+        Assert.Throws<InvalidOperationException>(tracker.Done);
+        Assert.Null(tracker.Reason);
+
+        (CompletionTracker sprint, _) = NewTracker(CompletionPolicy.ForSequence(TimeSpan.FromSeconds(30)));
+        Assert.Throws<InvalidOperationException>(sprint.Done);
+    }
+
+    [Fact]
+    public void ConfirmAsk_and_KeepWriting_are_ignored_when_no_question_is_shown()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        tracker.PenDown();
+        tracker.PenUp();
+
+        tracker.ConfirmAsk();
+        tracker.KeepWriting();
+        Assert.Null(tracker.Reason);
+
+        clock.Advance(TimeSpan.FromSeconds(7));
+        Assert.Equal(CompletionDecision.Ask, tracker.Poll(new LiveProgress(0.4, false)));
+        tracker.ConfirmAsk();
+        Assert.Equal(InkCompletion.AskedConfirmed, tracker.Reason);
+    }
+
+    [Fact]
+    public void KeepWriting_without_a_question_does_not_move_the_pause_countdown()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        var low = new LiveProgress(0.4, false);
+        tracker.PenDown();
+        tracker.PenUp();
+        clock.Advance(TimeSpan.FromSeconds(5));
+
+        tracker.KeepWriting();   // вопроса нет — игнор
+        clock.Advance(TimeSpan.FromSeconds(1.5));
+
+        Assert.Equal(CompletionDecision.Ask, tracker.Poll(low));   // 6,5 с от подъёма, а не 1,5 от «Пишу дальше»
+    }
+
+    [Fact]
+    public void PenUp_without_PenDown_is_ignored()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker();
+        tracker.Start();
+
+        tracker.PenUp();
+        tracker.PenCancel();
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(CompletionDecision.Continue, tracker.Poll(new LiveProgress(1, true)));   // паузы от «воображаемого» подъёма нет
+    }
+
+    [Fact]
+    public void Events_after_completion_are_ignored()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker(
+            CompletionPolicy.ForWord(PauseStats.Empty, Config) with { AllowGiveUp = true });
+        tracker.PenDown();
+        tracker.PenUp();
+        tracker.Done();
+
+        tracker.PenDown();
+        tracker.PenUp();
+        tracker.GiveUp();
+        tracker.ConfirmAsk();
+        tracker.Done();
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.False(tracker.Restart());
+        Assert.False(tracker.CanRestart);
+        Assert.Equal(CompletionDecision.Complete, tracker.Poll(new LiveProgress(0, false)));
+        Assert.Equal(InkCompletion.DoneButton, tracker.Reason);
+        Assert.Equal(0, tracker.Restarts);
+    }
+
+    [Fact]
+    public void Restart_does_not_reset_the_sprint_timer()
+    {
+        (CompletionTracker tracker, FakeMonotonicClock clock) = NewTracker(
+            CompletionPolicy.ForSequence(TimeSpan.FromSeconds(30)) with { RestartButton = true });
+        tracker.Start();
+        tracker.PenDown();
+        tracker.PenUp();
+        clock.Advance(TimeSpan.FromSeconds(20));
+
+        Assert.True(tracker.Restart());
+        clock.Advance(TimeSpan.FromSeconds(9));
+        Assert.Equal(CompletionDecision.Continue, tracker.Poll(new LiveProgress(0, false)));
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(CompletionDecision.Complete, tracker.Poll(new LiveProgress(0, false)));   // 30 с от начала, а не от «Заново»
+        Assert.Equal(InkCompletion.Timer, tracker.Reason);
+        Assert.Equal(1, tracker.Restarts);
     }
 }

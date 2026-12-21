@@ -22,7 +22,13 @@ public sealed class MemoryWriteScenario(ExerciseSteps steps) : IExerciseScenario
             await host.PresentAsync(new ShowModel(task.Target, ModelPosition.Flash, p.FlashMs), ScaffoldSpec.Guides, ct).ConfigureAwait(false);
             await steps.WaitAsync(ctx.Knowledge.MemoryDelay(task.Target), ct).ConfigureAwait(false);
             InkCaptureSpec spec = steps.InkSpec(task, ctx, startDot: task.Level == Core.SupportLevel.L2, CompletionKind.Letter);
-            attempts.Add(await steps.WriteEvaluateFeedbackAsync(task, ctx, host, spec, AttemptEvaluationMode.Memory, i + 1, ct).ConfigureAwait(false));
+            AttemptRecord attempt = await steps.WriteEvaluateFeedbackAsync(task, ctx, host, spec, AttemptEvaluationMode.Memory, i + 1, ct).ConfigureAwait(false);
+            attempts.Add(attempt);
+            if (attempt.Completion == Ink.InkCompletion.Cancelled)
+            {
+                return steps.Result(task, attempts, end: ExerciseEndReason.Interrupted);   // прерывание упражнения или потеря устройства
+            }
+
             await host.PresentAsync(new ShowModel(task.Target, ModelPosition.AboveLine, CompareWithLast: true), ScaffoldSpec.Guides, ct).ConfigureAwait(false);
         }
 

@@ -117,11 +117,67 @@ public class ScriptedExerciseHostTests
     }
 
     [Fact]
-    public void ShowAgainRequested_is_settable_by_the_test()
+    public async Task ShowAgainRequested_applies_to_one_step_only()
     {
-        var host = new ScriptedExerciseHost { ShowAgainRequested = true };
+        ScriptedExerciseHost host = new ScriptedExerciseHost()
+            .ExpectWaitContinue().ShowAgainDuringLast()
+            .ExpectWaitContinue();
 
-        Assert.True(((IExerciseHost)host).ShowAgainRequested);
+        Assert.False(host.ShowAgainRequested);
+        await host.WaitContinueAsync(new ContinueSpec(), CancellationToken.None);
+        Assert.True(host.ShowAgainRequested);
+        await host.WaitContinueAsync(new ContinueSpec(), CancellationToken.None);
+        Assert.False(host.ShowAgainRequested);
+    }
+
+    [Fact]
+    public async Task Response_can_be_a_function_of_the_spec()
+    {
+        ScriptedExerciseHost host = new ScriptedExerciseHost().ExpectChoice(spec => new ChoiceResponse(spec.CorrectIndex, 500));
+
+        ChoiceResponse answer = await host.CaptureChoiceAsync(new ChoiceSpec([], 2, true), CancellationToken.None);
+
+        Assert.Equal(2, answer.SelectedIndex);
+        Assert.Same(answer, host.Calls[0].Response);
+    }
+
+    [Fact]
+    public async Task ExpectThrows_injects_cancellation_and_records_the_call()
+    {
+        ScriptedExerciseHost host = new ScriptedExerciseHost().ExpectThrows(HostCallKind.CaptureInk, new OperationCanceledException());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.CaptureInkAsync(InkSpec(), CancellationToken.None));
+
+        Assert.Equal(HostCallKind.CaptureInk, Assert.Single(host.Calls).Kind);
+        host.AssertCompleted();
+    }
+
+    [Fact]
+    public async Task Lenient_mode_tolerates_extra_and_missing_presents_but_strict_does_not()
+    {
+        // Скрипт: Present, Ink. Сценарий: Present, Present (лишний), Ink.
+        ScriptedExerciseHost strict = new ScriptedExerciseHost().ExpectPresent().ExpectInk(ScriptedExerciseHost.Ink());
+        await strict.PresentAsync(Image, ScaffoldSpec.Guides, CancellationToken.None);
+        await Assert.ThrowsAsync<ScriptMismatchException>(() => strict.PresentAsync(Audio, ScaffoldSpec.Guides, CancellationToken.None));
+
+        var lenient = new ScriptedExerciseHost { PresentMode = PresentMode.Lenient };
+        lenient.ExpectPresent().ExpectInk(ScriptedExerciseHost.Ink());
+        await lenient.PresentAsync(Image, ScaffoldSpec.Guides, CancellationToken.None);
+        await lenient.PresentAsync(Audio, ScaffoldSpec.Guides, CancellationToken.None);   // лишний
+        await lenient.CaptureInkAsync(InkSpec(), CancellationToken.None);
+        lenient.AssertCompleted();
+        Assert.Equal<StimulusSpec>([Audio], lenient.VisibleParts);
+
+        // Пропущенный показ: сценарий сразу просит письмо.
+        var missing = new ScriptedExerciseHost { PresentMode = PresentMode.Lenient };
+        missing.ExpectPresent().ExpectInk(ScriptedExerciseHost.Ink());
+        await missing.CaptureInkAsync(InkSpec(), CancellationToken.None);
+        missing.AssertCompleted();
+
+        // Но порядок остальных примитивов в мягком режиме по-прежнему строгий.
+        var order = new ScriptedExerciseHost { PresentMode = PresentMode.Lenient };
+        order.ExpectInk(ScriptedExerciseHost.Ink()).ExpectWaitContinue();
+        await Assert.ThrowsAsync<ScriptMismatchException>(() => order.WaitContinueAsync(new ContinueSpec(), CancellationToken.None));
     }
 
     [Fact]

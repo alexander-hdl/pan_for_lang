@@ -62,20 +62,41 @@ public sealed class ScriptMismatchException : Exception
     }
 }
 
+/// <summary>Как хост относится к вызовам <see cref="IExerciseHost.PresentAsync"/>, которых нет в скрипте.</summary>
+public enum PresentMode
+{
+    /// <summary>Порядок строгий: любой лишний или пропущенный показ — <see cref="ScriptMismatchException"/> (по умолчанию).</summary>
+    Strict,
+
+    /// <summary>
+    /// Лишний показ записывается и применяется к области стимула, но скрипт не двигает; шаги <c>ExpectPresent</c>, до которых сценарий не дошёл,
+    /// пропускаются. Для тестов, проверяющих не показ, а ответы и ход попыток.
+    /// </summary>
+    Lenient,
+}
+
 /// <summary>
-/// Фейк-хост по сценарию-скрипту (ARCHITECTURE.md §5.6, §10.1): скрипт — упорядоченный список ожидаемых вызовов примитивов с заранее заданными ответами.
-/// Хост записывает каждый вызов (<see cref="Calls"/>), отдаёт ответ и бросает <see cref="ScriptMismatchException"/>, если сценарий вызвал примитив
-/// не в том порядке, сверх скрипта или (в <see cref="AssertCompleted"/>) не выполнил весь скрипт. Моделирует семантику
-/// «<c>PresentAsync</c> заменяет всю область стимула»: <see cref="CurrentStimulus"/> — последний показанный стимул.
+/// Фейк-хост по сценарию-скрипту (ARCHITECTURE.md §5.6, §10.1): скрипт — упорядоченный список ожидаемых вызовов примитивов с заранее заданными ответами
+/// (значением или функцией от спецификации). Хост записывает каждый вызов (<see cref="Calls"/>), отдаёт ответ и бросает
+/// <see cref="ScriptMismatchException"/>, если сценарий вызвал примитив не в том порядке, сверх скрипта или (в <see cref="AssertCompleted"/>)
+/// не выполнил весь скрипт. Шаг может бросить заданное исключение (<see cref="ExpectThrows"/>: отмена, потеря устройства).
+/// Моделирует семантику «<c>PresentAsync</c> заменяет всю область стимула»: <see cref="CurrentStimulus"/> — последний показанный стимул.
 /// </summary>
 public sealed class ScriptedExerciseHost : IExerciseHost
 {
-    private sealed record Step(HostCallKind Kind, Func<object, object?> Run);
+    private sealed record Step(HostCallKind Kind, Func<object, object?> Run)
+    {
+        public bool ShowAgain { get; set; }
+    }
 
     private readonly List<Step> _script = [];
     private readonly List<HostCall> _calls = [];
     private readonly List<PresentedStimulus> _presented = [];
     private int _next;
+    private bool _showAgain;
+
+    /// <summary>Режим показов; по умолчанию строгий.</summary>
+    public PresentMode PresentMode { get; set; } = PresentMode.Strict;
 
     /// <summary>Все вызовы по порядку.</summary>
     public IReadOnlyList<HostCall> Calls => _calls;
@@ -94,91 +115,122 @@ public sealed class ScriptedExerciseHost : IExerciseHost
         StimulusSpec single => [single],
     };
 
-    /// <summary>Сколько шагов скрипта ещё не выполнено.</summary>
-    public int Remaining => _script.Count - _next;
+    /// <summary>Сколько шагов скрипта ещё не выполнено (в мягком режиме показы не считаются).</summary>
+    public int Remaining => _script.Skip(_next).Count(s => PresentMode == PresentMode.Strict || s.Kind != HostCallKind.Present);
 
-    /// <inheritdoc cref="IExerciseHost.ShowAgainRequested" />
-    public bool ShowAgainRequested { get; set; }
+    /// <summary>
+    /// «Покажи ещё раз» нажато во время последнего выполненного шага: значение задаёт <see cref="ShowAgainDuringLast"/>,
+    /// после следующего шага оно сбрасывается.
+    /// </summary>
+    public bool ShowAgainRequested => _showAgain;
+
+    /// <summary>Помечает последний добавленный шаг: во время него нажато «Покажи ещё раз» (флаг виден после шага и до следующего).</summary>
+    public ScriptedExerciseHost ShowAgainDuringLast()
+    {
+        if (_script.Count == 0)
+        {
+            throw new InvalidOperationException("No step to mark.");
+        }
+
+        _script[^1].ShowAgain = true;
+        return this;
+    }
 
     /// <summary>Ждёт показа стимула; <paramref name="check"/> проверяет аргументы.</summary>
     public ScriptedExerciseHost ExpectPresent(Action<PresentedStimulus>? check = null) =>
-        Add(HostCallKind.Present, arg =>
-        {
-            check?.Invoke((PresentedStimulus)arg);
-            return null;
-        });
+        AddVoid(HostCallKind.Present, check);
 
     /// <summary>Ждёт <c>WaitContinueAsync</c>.</summary>
     public ScriptedExerciseHost ExpectWaitContinue(Action<ContinueSpec>? check = null) =>
-        Add(HostCallKind.WaitContinue, arg =>
-        {
-            check?.Invoke((ContinueSpec)arg);
-            return null;
-        });
+        AddVoid(HostCallKind.WaitContinue, check);
 
     /// <summary>Ждёт ввод пером и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectInk(InkAttempt response, Action<InkCaptureSpec>? check = null) =>
-        Add(HostCallKind.CaptureInk, arg =>
+        ExpectInk(spec =>
         {
-            check?.Invoke((InkCaptureSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
+
+    /// <summary>Ждёт ввод пером; ответ — функция от спецификации.</summary>
+    public ScriptedExerciseHost ExpectInk(Func<InkCaptureSpec, InkAttempt> respond) => AddFunc(HostCallKind.CaptureInk, respond);
 
     /// <summary>Ждёт выбор и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectChoice(ChoiceResponse response, Action<ChoiceSpec>? check = null) =>
-        Add(HostCallKind.CaptureChoice, arg =>
+        ExpectChoice(spec =>
         {
-            check?.Invoke((ChoiceSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
+
+    /// <summary>Ждёт выбор; ответ — функция от спецификации (например, «выбери верный по <see cref="ChoiceSpec.CorrectIndex"/>»).</summary>
+    public ScriptedExerciseHost ExpectChoice(Func<ChoiceSpec, ChoiceResponse> respond) => AddFunc(HostCallKind.CaptureChoice, respond);
 
     /// <summary>Ждёт сборку из фишек и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectTiles(TileResponse response, Action<TileSpec>? check = null) =>
-        Add(HostCallKind.CaptureTiles, arg =>
+        ExpectTiles(spec =>
         {
-            check?.Invoke((TileSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
+
+    /// <summary>Ждёт сборку из фишек; ответ — функция от спецификации.</summary>
+    public ScriptedExerciseHost ExpectTiles(Func<TileSpec, TileResponse> respond) => AddFunc(HostCallKind.CaptureTiles, respond);
 
     /// <summary>Ждёт самооценку и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectSelfAssess(SelfAssessResponse response, Action<SelfAssessSpec>? check = null) =>
-        Add(HostCallKind.CaptureSelfAssess, arg =>
+        ExpectSelfAssess(spec =>
         {
-            check?.Invoke((SelfAssessSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
+
+    /// <summary>Ждёт самооценку; ответ — функция от спецификации.</summary>
+    public ScriptedExerciseHost ExpectSelfAssess(Func<SelfAssessSpec, SelfAssessResponse> respond) =>
+        AddFunc(HostCallKind.CaptureSelfAssess, respond);
 
     /// <summary>Ждёт самоотметку и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectSelfMark(SelfMarkResponse response, Action<SelfMarkSpec>? check = null) =>
-        Add(HostCallKind.CaptureSelfMark, arg =>
+        ExpectSelfMark(spec =>
         {
-            check?.Invoke((SelfMarkSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
+
+    /// <summary>Ждёт самоотметку; ответ — функция от спецификации.</summary>
+    public ScriptedExerciseHost ExpectSelfMark(Func<SelfMarkSpec, SelfMarkResponse> respond) =>
+        AddFunc(HostCallKind.CaptureSelfMark, respond);
 
     /// <summary>Ждёт подтверждение взрослого и отдаёт <paramref name="response"/>.</summary>
     public ScriptedExerciseHost ExpectConfirm(ConfirmResponse response, Action<ConfirmSpec>? check = null) =>
-        Add(HostCallKind.CaptureConfirm, arg =>
+        ExpectConfirm(spec =>
         {
-            check?.Invoke((ConfirmSpec)arg);
+            check?.Invoke(spec);
             return response;
         });
 
+    /// <summary>Ждёт подтверждение взрослого; ответ — функция от спецификации.</summary>
+    public ScriptedExerciseHost ExpectConfirm(Func<ConfirmSpec, ConfirmResponse> respond) =>
+        AddFunc(HostCallKind.CaptureConfirm, respond);
+
     /// <summary>Ждёт показа обратной связи.</summary>
     public ScriptedExerciseHost ExpectFeedback(Action<FeedbackPlan>? check = null) =>
-        Add(HostCallKind.ShowFeedback, arg =>
-        {
-            check?.Invoke((FeedbackPlan)arg);
-            return null;
-        });
+        AddVoid(HostCallKind.ShowFeedback, check);
 
     /// <summary>Ждёт живой подсказки.</summary>
     public ScriptedExerciseHost ExpectLiveCue(Action<LiveCue>? check = null) =>
-        Add(HostCallKind.ShowLiveCue, arg =>
-        {
-            check?.Invoke((LiveCue)arg);
-            return null;
-        });
+        AddVoid(HostCallKind.ShowLiveCue, check);
+
+    /// <summary>
+    /// Ждёт вызов указанного вида и бросает <paramref name="exception"/> (внедрение отмены, потери устройства). Вызов записывается в
+    /// <see cref="Calls"/> до броска; ответа у него нет.
+    /// </summary>
+    public ScriptedExerciseHost ExpectThrows(HostCallKind kind, Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        _script.Add(new Step(kind, _ => throw exception));
+        return this;
+    }
 
     /// <summary>Проверяет, что сценарий выполнил весь скрипт.</summary>
     /// <exception cref="ScriptMismatchException">Остались невыполненные шаги.</exception>
@@ -186,7 +238,8 @@ public sealed class ScriptedExerciseHost : IExerciseHost
     {
         if (Remaining > 0)
         {
-            string left = string.Join(", ", _script.Skip(_next).Select(s => s.Kind));
+            string left = string.Join(
+                ", ", _script.Skip(_next).Where(s => PresentMode == PresentMode.Strict || s.Kind != HostCallKind.Present).Select(s => s.Kind));
             throw new ScriptMismatchException($"The scenario finished after {_next} of {_script.Count} scripted calls; not called: {left}.");
         }
     }
@@ -255,15 +308,41 @@ public sealed class ScriptedExerciseHost : IExerciseHost
         return Task.CompletedTask;
     }
 
-    private ScriptedExerciseHost Add(HostCallKind kind, Func<object, object?> run)
+    private ScriptedExerciseHost AddVoid<TSpec>(HostCallKind kind, Action<TSpec>? check)
     {
-        _script.Add(new Step(kind, run));
+        _script.Add(new Step(kind, arg =>
+        {
+            check?.Invoke((TSpec)arg);
+            return null;
+        }));
+        return this;
+    }
+
+    private ScriptedExerciseHost AddFunc<TSpec, TResponse>(HostCallKind kind, Func<TSpec, TResponse> respond)
+    {
+        ArgumentNullException.ThrowIfNull(respond);
+        _script.Add(new Step(kind, arg => respond((TSpec)arg)));
         return this;
     }
 
     private object? Take(HostCallKind actual, object arg)
     {
         ArgumentNullException.ThrowIfNull(arg);
+        bool lenient = PresentMode == PresentMode.Lenient;
+        if (lenient && actual != HostCallKind.Present)
+        {
+            while (_next < _script.Count && _script[_next].Kind == HostCallKind.Present)
+            {
+                _next++;   // показ, до которого сценарий не дошёл: пропускаем
+            }
+        }
+
+        if (lenient && actual == HostCallKind.Present && (_next >= _script.Count || _script[_next].Kind != HostCallKind.Present))
+        {
+            _calls.Add(new HostCall(_calls.Count, actual, arg, null));   // лишний показ: записан, скрипт не двигается
+            return null;
+        }
+
         if (_next >= _script.Count)
         {
             throw new ScriptMismatchException(
@@ -277,9 +356,12 @@ public sealed class ScriptedExerciseHost : IExerciseHost
                 $"Call #{_calls.Count}: the script expected {step.Kind}, the scenario called {actual}.");
         }
 
-        object? response = step.Run(arg);
         _next++;
-        _calls.Add(new HostCall(_calls.Count, actual, arg, response));
+        int index = _calls.Count;
+        _calls.Add(new HostCall(index, actual, arg, null));
+        object? response = step.Run(arg);   // исключение шага (ExpectThrows, проваленная проверка) выходит из вызова
+        _calls[index] = _calls[index] with { Response = response };
+        _showAgain = step.ShowAgain;
         return response;
     }
 }
@@ -326,7 +408,7 @@ public sealed class ScriptedEvaluationSeam : IAttemptEvaluationSeam
     }
 }
 
-/// <summary>Воспроизведение лога пера через <see cref="CompletionTracker"/> на <see cref="FakeClock"/> (тесты FR-4).</summary>
+/// <summary>Воспроизведение лога пера через <see cref="CompletionTracker"/> на <see cref="FakeMonotonicClock"/> (тесты FR-4).</summary>
 public static class CompletionReplay
 {
     /// <summary>Результат воспроизведения.</summary>
@@ -336,15 +418,16 @@ public static class CompletionReplay
     public sealed record Outcome(TimeSpan? CompletedAt, InkCompletion? Reason, IReadOnlyList<TimeSpan> AskTimes);
 
     /// <summary>
-    /// Воспроизводит штрихи: перо опускается на первом образце штриха и поднимается на последнем; на каждом тике (<paramref name="tick"/>) вызывается
-    /// <see cref="CompletionTracker.Poll"/> с прогрессом <paramref name="progressAt"/>(время от начала, мкс).
+    /// Воспроизводит штрихи: перо опускается на первом образце штриха и поднимается на последнем (в момент события часы стоят ровно на его времени);
+    /// на каждом тике (<paramref name="tick"/>) вызывается <see cref="CompletionTracker.Poll"/> с прогрессом <paramref name="progressAt"/>(время от начала, мкс).
+    /// События с одним временем: сначала подъём, потом опускание (устойчивая сортировка).
     /// </summary>
     public static Outcome Run(
         CompletionPolicy policy, ImmutableArray<InkStroke> strokes, Func<long, LiveProgress> progressAt, TimeSpan tick, TimeSpan duration)
     {
         ArgumentNullException.ThrowIfNull(progressAt);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(tick, TimeSpan.Zero);
-        var clock = new FakeClock();
+        var clock = new FakeMonotonicClock();
         var tracker = new CompletionTracker(policy, clock);
         tracker.Start();
         var events = new List<(long TimeUs, bool Down)>();
@@ -354,15 +437,30 @@ public static class CompletionReplay
             events.Add((stroke.Samples[^1].TimeUs, false));
         }
 
-        events.Sort((a, b) => a.TimeUs.CompareTo(b.TimeUs));
+        events = [.. events.OrderBy(e => e.TimeUs).ThenBy(e => e.Down)];   // false (Up) раньше true (Down); OrderBy устойчива
+        long durationUs = duration.Ticks / TimeSpan.TicksPerMicrosecond;
+        long tickUs = tick.Ticks / TimeSpan.TicksPerMicrosecond;
+        long nowUs = 0;
+        long nextTickUs = 0;
         int next = 0;
         var asks = new List<TimeSpan>();
         bool askShown = false;
-        for (TimeSpan t = TimeSpan.Zero; t <= duration; t += tick)
+        while (nowUs <= durationUs)
         {
-            clock.Set(FakeClock.DefaultStart + t);
-            long us = t.Ticks / (TimeSpan.TicksPerMillisecond / 1000);
-            while (next < events.Count && events[next].TimeUs <= us)
+            long eventUs = next < events.Count ? events[next].TimeUs : long.MaxValue;
+            long targetUs = Math.Min(eventUs, nextTickUs);
+            if (targetUs > nowUs)
+            {
+                clock.Advance(TimeSpan.FromTicks((targetUs - nowUs) * TimeSpan.TicksPerMicrosecond));
+                nowUs = targetUs;
+            }
+
+            if (nowUs > durationUs)
+            {
+                break;
+            }
+
+            while (next < events.Count && events[next].TimeUs <= nowUs)
             {
                 if (events[next].Down)
                 {
@@ -376,18 +474,25 @@ public static class CompletionReplay
                 next++;
             }
 
-            CompletionDecision decision = tracker.Poll(progressAt(us));
+            if (nowUs < nextTickUs)
+            {
+                continue;   // момент события между тиками: опроса нет
+            }
+
+            CompletionDecision decision = tracker.Poll(progressAt(nowUs));
+            TimeSpan at = TimeSpan.FromTicks(nowUs * TimeSpan.TicksPerMicrosecond);
             if (decision == CompletionDecision.Complete)
             {
-                return new Outcome(t, tracker.Reason, asks);
+                return new Outcome(at, tracker.Reason, asks);
             }
 
             if (decision == CompletionDecision.Ask && !askShown)
             {
-                asks.Add(t);
+                asks.Add(at);
             }
 
             askShown = tracker.AskVisible;
+            nextTickUs += tickUs;
         }
 
         return new Outcome(null, null, asks);

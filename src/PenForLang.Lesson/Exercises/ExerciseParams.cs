@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using PenForLang.Core;
 
@@ -22,7 +23,7 @@ public sealed class ExerciseParamsException : Exception
 
 /// <summary>
 /// Числовые параметры упражнений из <c>content/exercises/params.json</c> (ARCHITECTURE.md §5.4): по коду упражнения — объект,
-/// который сценарий читает в свой тип через <see cref="For{T}"/>. Типы параметров регистрируются в <see cref="LessonJsonContext"/> (R7).
+/// который сценарий читает в свой тип через <see cref="For{T}"/>. Типы параметров регистрируются в <see cref="ExerciseParamsJsonContext"/> (R7).
 /// </summary>
 public sealed class ExerciseParams
 {
@@ -54,9 +55,9 @@ public sealed class ExerciseParams
             throw new ExerciseParamsException($"No parameters for exercise '{exerciseCode}' in params.json.");
         }
 
-        if (LessonJsonContext.Default.GetTypeInfo(typeof(T)) is not JsonTypeInfo<T> info)
+        if (ExerciseParamsJsonContext.Default.GetTypeInfo(typeof(T)) is not JsonTypeInfo<T> info)
         {
-            throw new InvalidOperationException($"Type {typeof(T).Name} is not registered in LessonJsonContext.");
+            throw new InvalidOperationException($"Type {typeof(T).Name} is not registered in ExerciseParamsJsonContext.");
         }
 
         try
@@ -64,7 +65,7 @@ public sealed class ExerciseParams
             return element.Deserialize(info)
                 ?? throw new ExerciseParamsException($"Parameters of '{exerciseCode}' are null.");
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             throw new ExerciseParamsException($"Parameters of '{exerciseCode}' do not match {typeof(T).Name}: {ex.Message}", ex);
         }
@@ -81,10 +82,14 @@ public static class ExerciseParamsLoader
     public const string DefaultPath = "exercises/params.json";
 
     /// <summary>Загружает параметры.</summary>
-    /// <exception cref="ExerciseParamsException">Нет файла, неверная схема или форма, код не похож на код упражнения.</exception>
-    public static ExerciseParams Load(IContentSource source, string path = DefaultPath)
+    /// <param name="source">Контент-пакет.</param>
+    /// <param name="catalogCodes">Коды каталога упражнений (<c>content/exercises/catalog.json</c>): параметры неизвестного кода — ошибка.</param>
+    /// <param name="path">Путь к файлу.</param>
+    /// <exception cref="ExerciseParamsException">Нет файла, неверная схема или форма, код не из каталога.</exception>
+    public static ExerciseParams Load(IContentSource source, IReadOnlySet<string> catalogCodes, string path = DefaultPath)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(catalogCodes);
         if (!source.Exists(path))
         {
             throw new ExerciseParamsException($"'{path}' not found.");
@@ -95,7 +100,7 @@ public static class ExerciseParamsLoader
         {
             using JsonDocument doc = JsonDocument.Parse(
                 stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-            return Parse(doc.RootElement, path);
+            return Parse(doc.RootElement, catalogCodes, path);
         }
         catch (JsonException ex)
         {
@@ -103,7 +108,7 @@ public static class ExerciseParamsLoader
         }
     }
 
-    private static ExerciseParams Parse(JsonElement root, string path)
+    private static ExerciseParams Parse(JsonElement root, IReadOnlySet<string> catalogCodes, string path)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -124,9 +129,9 @@ public static class ExerciseParamsLoader
                 continue;
             }
 
-            if (!IsExerciseCode(property.Name))
+            if (!catalogCodes.Contains(property.Name))
             {
-                throw new ExerciseParamsException($"'{path}': '{property.Name}' is not an exercise code (E01…E41, E14a).");
+                throw new ExerciseParamsException($"'{path}': '{property.Name}' is not an exercise code of the catalog.");
             }
 
             if (property.Value.ValueKind != JsonValueKind.Object)
@@ -139,18 +144,48 @@ public static class ExerciseParamsLoader
 
         return new ExerciseParams(byCode);
     }
-
-    private static bool IsExerciseCode(string name) =>
-        name.Length is 3 or 4 && name[0] == 'E' && char.IsAsciiDigit(name[1]) && char.IsAsciiDigit(name[2])
-        && (name.Length == 3 || char.IsAsciiLetterLower(name[3]));
 }
 
 /// <summary>Диапазон числа попыток (<c>attempts.min/max</c> в <c>params.json</c>).</summary>
-/// <param name="Min">Не меньше.</param>
-/// <param name="Max">Не больше.</param>
-public sealed record AttemptRange(int Min, int Max);
+public sealed record AttemptRange
+{
+    /// <summary>Создаёт диапазон.</summary>
+    /// <param name="min">Не меньше (≥ 0).</param>
+    /// <param name="max">Не больше (≥ min).</param>
+    /// <exception cref="ArgumentException">Диапазон некорректен.</exception>
+    public AttemptRange(int min, int max)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(min);
+        if (max < min)
+        {
+            throw new ArgumentException($"Attempts max ({max}) must not be less than min ({min}).", nameof(max));
+        }
+
+        Min = min;
+        Max = max;
+    }
+
+    /// <summary>Не меньше.</summary>
+    public int Min { get; }
+
+    /// <summary>Не больше.</summary>
+    public int Max { get; }
+}
 
 /// <summary>Параметры E04 «Посмотри — запомни — пиши» (§5.4): <c>{ "flashMs": 2000, "attempts": { "min": 2, "max": 3 } }</c>.</summary>
 /// <param name="FlashMs">Сколько показывать эталон, мс.</param>
 /// <param name="Attempts">Число попыток.</param>
 public sealed record MemoryParams(int FlashMs, AttemptRange Attempts);
+
+/// <summary>
+/// Source-generated JSON-контекст для <c>params.json</c> (R7): camelCase, обязательные параметры конструктора,
+/// неизвестные ключи — ошибка (опечатка не должна молча давать значение по умолчанию). Новые типы параметров регистрируются здесь.
+/// </summary>
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = false,
+    RespectRequiredConstructorParameters = true,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+[JsonSerializable(typeof(MemoryParams))]
+[JsonSerializable(typeof(AttemptRange))]
+public sealed partial class ExerciseParamsJsonContext : JsonSerializerContext;

@@ -42,19 +42,41 @@ public sealed class ExerciseSteps
             new AnimateModel(task.Target, Arrows: true, Numbers: true, LabelKey: null, HighlightJoinIndex: null, Slow: false),
             new ShowPrinted(task.Target, VisibleWhileWriting: false),
         ]);
-        await host.PresentAsync(set, ScaffoldSpec.Guides, ct).ConfigureAwait(false);
-        await host.WaitContinueAsync(new ContinueSpec(ShowAgainButton: true), ct).ConfigureAwait(false);
+        do
+        {
+            await host.PresentAsync(set, ScaffoldSpec.Guides, ct).ConfigureAwait(false);
+            await host.WaitContinueAsync(new ContinueSpec(ShowAgainButton: true), ct).ConfigureAwait(false);
+        }
+        while (host.ShowAgainRequested);   // «Покажи ещё раз»: тот же показ повторяется
     }
 
-    /// <summary>Нужно ли остановить серию попыток: набрано не меньше <paramref name="minAttempts"/> зачётных и последняя без ошибки.</summary>
-    /// <remarks>Отменённые попытки (<see cref="InkCompletion.Cancelled"/>) не считаются.</remarks>
+    /// <summary>
+    /// Нужно ли остановить серию попыток: набрано не меньше <paramref name="minAttempts"/> зачётных и последняя успешна.
+    /// </summary>
+    /// <remarks>
+    /// Зачётные — все, кроме прерванных (<see cref="InkCompletion.Cancelled"/>: прерывание упражнения или потеря устройства).
+    /// Успешная — не «Не помню», с непустыми фактами и без ошибки: попытка без оценки успехом не считается.
+    /// «Заново» попытку не расходует: оно продолжает ту же (см. <see cref="AttemptRecord.Restarts"/>).
+    /// </remarks>
     public bool PolicySaysStop(IReadOnlyList<AttemptRecord> attempts, int minAttempts, ExerciseContext ctx)
     {
         ArgumentNullException.ThrowIfNull(attempts);
         ArgumentNullException.ThrowIfNull(ctx);
         AttemptRecord[] counted = [.. attempts.Where(a => a.Completion != InkCompletion.Cancelled)];
-        return counted.Length >= minAttempts
-            && counted[^1].Facts.All(f => f.Outcome != AttemptOutcome.Wrong);
+        if (counted.Length < minAttempts)
+        {
+            return false;
+        }
+
+        if (counted.Length == 0)
+        {
+            return true;   // minAttempts == 0: серия может быть пустой
+        }
+
+        AttemptRecord last = counted[^1];
+        return last.Completion != InkCompletion.GiveUp
+            && last.Facts.Count > 0
+            && last.Facts.All(f => f.Outcome != AttemptOutcome.Wrong);
     }
 
     /// <summary>
@@ -132,11 +154,13 @@ public sealed class ExerciseSteps
         };
     }
 
-    /// <summary>Итог упражнения: все попытки, <see cref="ExerciseEndReason.Completed"/>, просьбы к планировщику.</summary>
-    public ExerciseResult Result(TaskSpec task, IReadOnlyList<AttemptRecord> attempts, IReadOnlyList<FollowUpAction>? followUps = null)
+    /// <summary>Итог упражнения: все попытки, причина окончания, просьбы к планировщику.</summary>
+    public ExerciseResult Result(
+        TaskSpec task, IReadOnlyList<AttemptRecord> attempts, IReadOnlyList<FollowUpAction>? followUps = null,
+        ExerciseEndReason end = ExerciseEndReason.Completed)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(attempts);
-        return new ExerciseResult(task.Id, [.. attempts], ExerciseEndReason.Completed, followUps ?? ImmutableArray<FollowUpAction>.Empty);
+        return new ExerciseResult(task.Id, [.. attempts], end, followUps ?? ImmutableArray<FollowUpAction>.Empty);
     }
 }

@@ -8,8 +8,6 @@ namespace PenForLang.Lesson;
 /// <summary>Source-generated контекст JSON для DTO урока (R7, ARCHITECTURE.md §2.4).</summary>
 [JsonSourceGenerationOptions(
     UseStringEnumConverter = true,
-    PropertyNameCaseInsensitive = true,
-    RespectRequiredConstructorParameters = true,
     Converters = [typeof(StyleIdJsonConverter)])]
 [JsonSerializable(typeof(TaskSpec))]
 [JsonSerializable(typeof(StimulusSpec))]
@@ -30,5 +28,4 @@ namespace PenForLang.Lesson;
 [JsonSerializable(typeof(LiveCue))]
 [JsonSerializable(typeof(CompletionPolicy))]
 [JsonSerializable(typeof(ExerciseResult))]
-[JsonSerializable(typeof(MemoryParams))]
 public sealed partial class LessonJsonContext : JsonSerializerContext;

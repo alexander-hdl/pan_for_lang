@@ -32,9 +32,9 @@ public sealed record ExerciseContext
     public required CompletionConfig Completion { get; init; }
 
     /// <summary>
-    /// Шов оценки попытки. TODO(T1.25→T0.9b): заменить на <c>IEvaluationGateway</c>; по умолчанию оценки нет.
+    /// Шов оценки попытки. TODO(T1.25→T0.9b): заменить на <c>IEvaluationGateway</c>. Обязателен: «оценки нет» — решение вызывающего, а не умолчание.
     /// </summary>
-    public IAttemptEvaluationSeam Evaluation { get; init; } = NoEvaluationSeam.Instance;
+    public required IAttemptEvaluationSeam Evaluation { get; init; }
 }
 
 /// <summary>

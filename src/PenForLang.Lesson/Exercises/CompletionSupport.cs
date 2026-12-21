@@ -31,15 +31,13 @@ public readonly record struct LiveProgress(double Fraction, bool RightOfEnd);
 /// <param name="MinProgress">Минимальный прогресс для автозавершения.</param>
 /// <param name="RequireRightOfEnd">Требовать «правее конца».</param>
 /// <param name="AskAfter">Пауза, после которой спрашиваем «Дописал?».</param>
-/// <param name="AskIfProgressBelow">Спрашивать при прогрессе ниже этого значения.</param>
 public sealed record KindCompletionConfig(
     TimeSpan TEndMin,
     double TEndMedianFactor,
     TimeSpan TEndMax,
     double MinProgress,
     bool RequireRightOfEnd,
-    TimeSpan AskAfter,
-    double AskIfProgressBelow);
+    TimeSpan AskAfter);
 
 /// <summary>
 /// Числа завершения попытки (FR-4).
@@ -63,25 +61,29 @@ public sealed record PauseStats(int Samples, TimeSpan? Median)
 }
 
 /// <summary>
-/// Автомат завершения одной попытки письма по событиям пера и времени (FR-4): время — только через <see cref="IClock"/>,
-/// решение — чистая функция <see cref="CompletionPolicy.Decide"/>. Хост вызывает <see cref="PenDown"/>/<see cref="PenUp"/> по событиям пера
-/// и <see cref="Poll"/> по тику (~50 мс); живой прогресс даёт монитор оценщика.
+/// Автомат завершения одной попытки письма по событиям пера и времени (FR-4): решение — чистая функция <see cref="CompletionPolicy.Decide"/>.
+/// Хост вызывает <see cref="PenDown"/>/<see cref="PenUp"/>/<see cref="PenCancel"/> по событиям пера и <see cref="Poll"/> по тику (~50 мс);
+/// живой прогресс даёт монитор оценщика.
 /// </summary>
+/// <remarks>
+/// Не потокобезопасен: все вызовы — из одного потока хоста. Время — монотонные часы <see cref="IMonotonicClock"/> (не <c>IClock</c>:
+/// перевод системных часов не должен ни завершать попытку, ни растягивать паузу). События после завершения игнорируются.
+/// </remarks>
 public sealed class CompletionTracker
 {
     private readonly CompletionPolicy _policy;
-    private readonly IClock _clock;
-    private DateTimeOffset _start;
-    private DateTimeOffset? _lastPenUp;
+    private readonly IMonotonicClock _clock;
+    private long _startTicks;
+    private long? _lastPenUpTicks;
     private bool _penDown;
     private bool _started;
 
     /// <summary>Создаёт автомат.</summary>
-    public CompletionTracker(CompletionPolicy policy, IClock clock)
+    public CompletionTracker(CompletionPolicy policy, IMonotonicClock clock)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(clock);
-        _policy = policy;
+        _policy = policy.Validate();
         _clock = clock;
     }
 
@@ -91,40 +93,62 @@ public sealed class CompletionTracker
     /// <summary>Сейчас показан вопрос «Дописал?».</summary>
     public bool AskVisible { get; private set; }
 
-    /// <summary>Число нажатий «Заново».</summary>
+    /// <summary>Число нажатий «Заново» (та же попытка, слот не расходуется).</summary>
     public int Restarts { get; private set; }
 
     /// <summary>«Заново» доступна: кнопка есть, перо поднято, попытка не завершена.</summary>
     public bool CanRestart => _policy.RestartButton && !_penDown && Reason is null;
 
-    /// <summary>Начало попытки (для таймера).</summary>
+    /// <summary>Начало попытки (для таймера); повторный вызов не сдвигает начало.</summary>
     public void Start()
     {
-        _start = _clock.UtcNow;
+        if (_started)
+        {
+            return;
+        }
+
+        _startTicks = _clock.Ticks;
         _started = true;
     }
 
     /// <summary>Перо опущено: вопрос «Дописал?» исчезает.</summary>
     public void PenDown()
     {
-        EnsureStarted();
+        if (Reason is not null)
+        {
+            return;
+        }
+
+        Start();
         _penDown = true;
         AskVisible = false;
     }
 
-    /// <summary>Перо поднято: отсчёт паузы начинается заново.</summary>
+    /// <summary>Перо поднято: отсчёт паузы начинается заново. Без предшествующего <see cref="PenDown"/> игнорируется.</summary>
     public void PenUp()
     {
-        EnsureStarted();
+        if (Reason is not null || !_penDown)
+        {
+            return;
+        }
+
         _penDown = false;
-        _lastPenUp = _clock.UtcNow;
+        _lastPenUpTicks = _clock.Ticks;
     }
 
-    /// <summary>«Пишу дальше» на вопросе: вопрос скрыт, пауза отсчитывается от этого момента.</summary>
+    /// <summary>Перо потеряно (потеря захвата указателя, уход с холста): для автомата то же, что <see cref="PenUp"/>.</summary>
+    public void PenCancel() => PenUp();
+
+    /// <summary>«Пишу дальше» на вопросе: вопрос скрыт, пауза отсчитывается от этого момента. Без вопроса на экране игнорируется.</summary>
     public void KeepWriting()
     {
+        if (Reason is not null || !AskVisible)
+        {
+            return;
+        }
+
         AskVisible = false;
-        _lastPenUp = _penDown ? null : _clock.UtcNow;
+        _lastPenUpTicks = _clock.Ticks;
     }
 
     /// <summary>«Заново»: холст очищен, пауза и вопрос сброшены, <see cref="Restarts"/> растёт; таймер попытки не перезапускается.</summary>
@@ -137,21 +161,48 @@ public sealed class CompletionTracker
         }
 
         Restarts++;
-        _lastPenUp = null;
+        _lastPenUpTicks = null;
         AskVisible = false;
         return true;
     }
 
-    /// <summary>«Готово» — доступна всегда, пока попытка идёт (кнопка выключается только политикой).</summary>
-    public void Done() => Finish(InkCompletion.DoneButton);
+    /// <summary>«Готово».</summary>
+    /// <exception cref="InvalidOperationException">Политика не показывает «Готово» (спринт: только таймер).</exception>
+    public void Done()
+    {
+        if (Reason is not null)
+        {
+            return;
+        }
 
-    /// <summary>«Готово» в ответ на вопрос «Дописал?».</summary>
-    public void ConfirmAsk() => Finish(InkCompletion.AskedConfirmed);
+        if (!_policy.DoneButton)
+        {
+            throw new InvalidOperationException("The completion policy has no Done button.");
+        }
+
+        Finish(InkCompletion.DoneButton);
+    }
+
+    /// <summary>«Готово» в ответ на вопрос «Дописал?»; без вопроса на экране игнорируется.</summary>
+    public void ConfirmAsk()
+    {
+        if (Reason is not null || !AskVisible)
+        {
+            return;
+        }
+
+        Finish(InkCompletion.AskedConfirmed);
+    }
 
     /// <summary>«Не помню» (E39).</summary>
     /// <exception cref="InvalidOperationException">Политика не разрешает «Не помню».</exception>
     public void GiveUp()
     {
+        if (Reason is not null)
+        {
+            return;
+        }
+
         if (!_policy.AllowGiveUp)
         {
             throw new InvalidOperationException("The completion policy does not allow giving up.");
@@ -163,24 +214,24 @@ public sealed class CompletionTracker
     /// <summary>Опрос по тику. После завершения возвращает <see cref="CompletionDecision.Complete"/> и не меняется.</summary>
     public CompletionDecision Poll(LiveProgress progress)
     {
-        EnsureStarted();
+        Start();
         if (Reason is not null)
         {
             return CompletionDecision.Complete;
         }
 
-        DateTimeOffset now = _clock.UtcNow;
-        if (_policy.IsTimerExpired(now - _start))
+        long now = _clock.Ticks;
+        if (_policy.IsTimerExpired(Elapsed(_startTicks, now)))
         {
             return Finish(InkCompletion.Timer);
         }
 
-        if (_penDown || _lastPenUp is not { } up)
+        if (_penDown || _lastPenUpTicks is not { } up)
         {
             return CompletionDecision.Continue; // перо опущено или ещё ничего не написано: пауза до первого штриха — не завершение
         }
 
-        CompletionDecision decision = _policy.Decide(now - up, progress);
+        CompletionDecision decision = _policy.Decide(Elapsed(up, now), progress);
         switch (decision)
         {
             case CompletionDecision.Complete:
@@ -194,18 +245,13 @@ public sealed class CompletionTracker
         }
     }
 
+    private TimeSpan Elapsed(long fromTicks, long toTicks) =>
+        TimeSpan.FromTicks(MonotonicTime.ElapsedMicroseconds(toTicks, fromTicks, _clock.Frequency) * TimeSpan.TicksPerMicrosecond);
+
     private CompletionDecision Finish(InkCompletion reason)
     {
         Reason ??= reason;
         AskVisible = false;
         return CompletionDecision.Complete;
-    }
-
-    private void EnsureStarted()
-    {
-        if (!_started)
-        {
-            Start();
-        }
     }
 }

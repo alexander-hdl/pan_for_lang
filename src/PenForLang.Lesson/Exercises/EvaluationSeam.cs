@@ -44,21 +44,6 @@ public interface IAttemptEvaluationSeam
     Task<AttemptAssessment> AssessAsync(TaskSpec task, InkAttempt ink, AttemptEvaluationMode mode, CancellationToken ct);
 }
 
-/// <summary>Шов по умолчанию: оценки нет (как «исключение в оценщике» §4.1 — попытка без оценки).</summary>
-public sealed class NoEvaluationSeam : IAttemptEvaluationSeam
-{
-    /// <summary>Единственный экземпляр.</summary>
-    public static NoEvaluationSeam Instance { get; } = new();
-
-    private NoEvaluationSeam()
-    {
-    }
-
-    /// <inheritdoc />
-    public Task<AttemptAssessment> AssessAsync(TaskSpec task, InkAttempt ink, AttemptEvaluationMode mode, CancellationToken ct) =>
-        Task.FromResult(AttemptAssessment.None);
-}
-
 /// <summary>
 /// Ожидание сценария (пауза «по памяти» и т. п.). Домену запрещены системные часы, поэтому ожидание — порт:
 /// в приложении реализует композиция, в тестах — мгновенная реализация <c>Testing</c>.

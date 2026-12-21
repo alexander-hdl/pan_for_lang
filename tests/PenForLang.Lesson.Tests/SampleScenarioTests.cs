@@ -88,24 +88,99 @@ public class SampleScenarioTests
     }
 
     [Fact]
-    public async Task E04_cancelled_attempt_is_recorded_without_evaluation_and_the_maximum_still_holds()
+    public async Task E04_restart_continues_the_same_attempt_and_does_not_use_a_slot()
+    {
+        (ExerciseSteps steps, _) = Steps();
+        var evaluation = new ScriptedEvaluationSeam(
+        [
+            ScenarioTestSupport.Assessment(AttemptOutcome.Correct),
+            ScenarioTestSupport.Assessment(AttemptOutcome.Correct),
+        ]);
+        var host = new ScriptedExerciseHost();
+        // Первая попытка: ребёнок дважды нажал «Заново», но попытка одна (Restarts = 2), оценена как обычно.
+        host.ExpectPresent();
+        host.ExpectInk(ScriptedExerciseHost.Ink(restarts: 2));
+        host.ExpectPresent();
+        OneAttempt(host, withFeedback: false);
+
+        ExerciseResult result = await new MemoryWriteScenario(steps).RunAsync(
+            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(evaluation, Params), host, CancellationToken.None);
+
+        host.AssertCompleted();
+        Assert.Equal(2, result.Attempts.Count);   // min = 2: «Заново» не прибавило и не отняло попыток
+        Assert.Equal([2, 0], result.Attempts.Select(a => a.Restarts));
+        Assert.Equal(ExerciseEndReason.Completed, result.End);
+    }
+
+    [Fact]
+    public async Task E04_cancelled_by_interruption_ends_the_exercise_as_interrupted()
     {
         (ExerciseSteps steps, _) = Steps();
         var host = new ScriptedExerciseHost();
-        // Первая попытка отменена: оценки и обратной связи нет, зачётных пока 0; всего не больше max = 3.
         host.ExpectPresent();
-        host.ExpectInk(ScriptedExerciseHost.Ink(InkCompletion.Cancelled, restarts: 1));
-        host.ExpectPresent();
-        OneAttempt(OneAttempt(host, withFeedback: false), withFeedback: false);
+        host.ExpectInk(ScriptedExerciseHost.Ink(InkCompletion.Cancelled));   // потеря устройства
+
+        ExerciseResult result = await new MemoryWriteScenario(steps).RunAsync(
+            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None);
+
+        host.AssertCompleted();
+        Assert.Equal(ExerciseEndReason.Interrupted, result.End);
+        Assert.Equal(InkCompletion.Cancelled, Assert.Single(result.Attempts).Completion);
+        Assert.Empty(result.Attempts[0].Facts);
+    }
+
+    [Fact]
+    public async Task E04_an_attempt_without_evaluation_is_not_a_success_so_the_series_runs_to_the_maximum()
+    {
+        (ExerciseSteps steps, _) = Steps();
+        var host = new ScriptedExerciseHost();
+        OneAttempt(OneAttempt(OneAttempt(host, withFeedback: false), withFeedback: false), withFeedback: false);
 
         ExerciseResult result = await new MemoryWriteScenario(steps).RunAsync(
             ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None);
 
         host.AssertCompleted();
         Assert.Equal(3, result.Attempts.Count);
-        Assert.Equal(InkCompletion.Cancelled, result.Attempts[0].Completion);
-        Assert.Equal(1, result.Attempts[0].Restarts);
-        Assert.Empty(result.Attempts[0].Facts);
+    }
+
+    [Fact]
+    public async Task E04_lost_device_exception_propagates_out_of_the_scenario()
+    {
+        (ExerciseSteps steps, _) = Steps();
+        ScriptedExerciseHost host = new ScriptedExerciseHost().ExpectPresent().ExpectThrows(HostCallKind.CaptureInk, new OperationCanceledException());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => new MemoryWriteScenario(steps).RunAsync(
+            ScenarioTestSupport.Task("E04", LetterA), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None));
+        Assert.Equal(HostCallKind.CaptureInk, host.Calls[^1].Kind);
+    }
+
+    // ---- PolicySaysStop
+
+    private static AttemptRecord Record(InkCompletion completion, AttemptAssessment assessment) => new()
+    {
+        Task = new TaskId(1),
+        AttemptNo = 1,
+        ExerciseCode = "E04",
+        Target = LetterA,
+        Level = SupportLevel.L3,
+        StartedAt = FakeClock.DefaultStart,
+        Facts = assessment.Facts,
+        Completion = completion,
+    };
+
+    [Fact]
+    public void PolicySaysStop_counts_only_successful_non_cancelled_attempts()
+    {
+        (ExerciseSteps steps, _) = Steps();
+        ExerciseContext ctx = ScenarioTestSupport.Context();
+        AttemptRecord good = Record(InkCompletion.DoneButton, ScenarioTestSupport.Assessment(AttemptOutcome.Correct));
+
+        Assert.True(steps.PolicySaysStop([good, good], 2, ctx));
+        Assert.False(steps.PolicySaysStop([good], 2, ctx));                                                   // мало попыток
+        Assert.False(steps.PolicySaysStop([good, Record(InkCompletion.Cancelled, AttemptAssessment.None)], 2, ctx)); // прерванная не в счёт
+        Assert.False(steps.PolicySaysStop([good, Record(InkCompletion.GiveUp, ScenarioTestSupport.Assessment(AttemptOutcome.Correct))], 2, ctx)); // «Не помню»
+        Assert.False(steps.PolicySaysStop([good, Record(InkCompletion.DoneButton, AttemptAssessment.None)], 2, ctx));      // нет фактов
+        Assert.False(steps.PolicySaysStop([good, Record(InkCompletion.DoneButton, ScenarioTestSupport.Assessment(AttemptOutcome.Wrong))], 2, ctx));
     }
 
     [Theory]
@@ -118,9 +193,7 @@ public class SampleScenarioTests
         host.ExpectPresent();
         host.ExpectInk(ScriptedExerciseHost.Ink(), spec => Assert.Equal(expectDot, spec.Scaffold.Kinds.HasFlag(ScaffoldKind.StartDot)));
         host.ExpectPresent();
-        host.ExpectPresent();
-        host.ExpectInk(ScriptedExerciseHost.Ink());
-        host.ExpectPresent();
+        OneAttempt(OneAttempt(host, withFeedback: false), withFeedback: false);   // без оценки успеха нет: серия идёт до максимума
 
         await new MemoryWriteScenario(steps).RunAsync(
             ScenarioTestSupport.Task("E04", LetterA, level), ScenarioTestSupport.Context(paramsJson: Params), host, CancellationToken.None);
@@ -155,6 +228,24 @@ public class SampleScenarioTests
         Assert.IsType<ShowPrinted>(host.VisibleParts[1]);
         Assert.Equal(HostCallKind.Present, host.Calls[0].Kind);
         Assert.Equal(HostCallKind.WaitContinue, host.Calls[1].Kind);
+    }
+
+    [Fact]
+    public async Task E01_repeats_the_demonstration_when_show_again_was_requested()
+    {
+        (ExerciseSteps steps, _) = Steps();
+        ScriptedExerciseHost host = new ScriptedExerciseHost()
+            .ExpectPresent()
+            .ExpectWaitContinue().ShowAgainDuringLast()
+            .ExpectPresent()
+            .ExpectWaitContinue();
+
+        await new DemonstrateScenario(steps).RunAsync(
+            ScenarioTestSupport.Task("E01", LetterA), ScenarioTestSupport.Context(), host, CancellationToken.None);
+
+        host.AssertCompleted();
+        Assert.False(host.ShowAgainRequested);
+        Assert.Equal(2, host.Presented.Count);
     }
 
     [Fact]
