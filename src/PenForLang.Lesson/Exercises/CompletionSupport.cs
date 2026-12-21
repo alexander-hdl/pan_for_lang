@@ -83,7 +83,7 @@ public sealed record KindCompletionConfig(
 
 /// <summary>
 /// Числа завершения попытки (FR-4).
-/// TODO(T1.18): адаптер «<c>ConfigSnapshot</c> → <see cref="CompletionConfig"/>» (срез <c>thresholds.json → completion</c>) — отдельной задачей после слияния.
+/// Из конфигурации строится адаптером <see cref="CompletionConfigReader"/> (срез <c>thresholds.json → completion</c>).
 /// </summary>
 /// <param name="Word">Слово и фраза.</param>
 /// <param name="Letter">Изолированная буква.</param>

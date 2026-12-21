@@ -28,6 +28,12 @@ public static class ConfigKeys
     /// <summary>Просроченные карточки значения (<c>thresholds.json</c>; М §8.5).</summary>
     public const string LoadAndNewMaxOverdueMeaningCards = "thresholds.loadAndNew.maxOverdueMeaningCards";
 
+    /// <summary>Множитель интервала ловушек (<c>thresholds.json</c>; М §8.3).</summary>
+    public const string TrapIntervalMultiplierFactor = "thresholds.trapIntervalMultiplier.factor";
+
+    /// <summary>Коробка, до первого достижения которой действует множитель ловушек (<c>thresholds.json</c>; М §8.3).</summary>
+    public const string TrapIntervalMultiplierUntilBox = "thresholds.trapIntervalMultiplier.untilBox";
+
     /// <summary>Интервалы коробок Leitner (<c>learner.json</c>; раздел; М §8.3).</summary>
     public const string LeitnerPrefix = "learner.leitner";
 
