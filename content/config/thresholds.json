@@ -1,0 +1,32 @@
+{
+  "schema": "pfl.config.thresholds/1",
+  "version": "1.0.0",
+  // Пороги М §8.5 (v1.1), значения из ARCHITECTURE.md §3.6. Не откалиброваны: «Э» — инженерное стартовое значение, если у пункта нет ссылки на методику.
+  "processErrorsHard": false,   // М FR-7: до подтверждения процессная стоп-ошибка = slow
+  "formForCorrect": { "learning": 0.60, "familiar": 0.60, "mastered": 0.70, "stable": 0.75, "sprint": 0.60, "capital": 0.65 },   // М §8.5
+  "slowBand": 0.10,   // М §8.5
+  "latencyMs": { "letter": 3000, "word": 6000 },   // М §8.5
+  "pauseInsideWordMs": 250,                         // Э
+  "completion": {   // М FR-4 (A22)
+    "word":   { "tEndMinMs": 2500, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.90, "requireRightOfEnd": true,
+                "askAfterMs": 6000 },   // «Дописал?» — когда пауза дольше askAfterMs и автозавершение невозможно (T1.25)
+    "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95,
+                "requireRightOfEnd": false, "askAfterMs": 6000 },   // requireRightOfEnd, askAfterMs: Э — инженерное стартовое значение; askAfterMs как у слова
+    "pauseStatsMinSamples": 10
+  },
+  "ovalClosedGap": 0.10,   // М §8.5
+  "support": { "downAfterCorrectInRow": 3, "upAfterProcessErrorsInRow": 2, "maxDownStepsPerSession": 2,
+               "memoryDelaysMs": [1000, 3000, 6000, 10000] },   // М §4.1
+  "successWindow": { "size": 20, "easeBelow": 0.70, "hardenAbove": 0.92, "clustersFrom": 0.85 },   // М §8.5
+  "trapIntervalMultiplier": { "factor": 0.5, "untilBox": 4 },   // М §8.3
+  "loadAndNew": { "maxSeparateReviewTasks": 6, "maxDeferredWords": 10, "minSuccess20": 0.75,
+                  "maxOverdueMeaningCards": 6 },   // М §8.5: > 6 просроченных карточек значения — новые слова не вводятся; замена правила 40% (М §8.3). Единственный владелец ключа
+  "activeWords": { "max": 20, "refillIfDeferredAtMost": 3,
+                   "newPerSessionMax": 2 },   // единственный владелец «до 2 новых слов» (М §14.8); в learner.json → vocab не дублируется
+  "newPerSession": { "letters": 1, "lettersIfFriend": 2, "digraphPlusCapital": true, "capitalsSameGroup": 2, "joinFamilies": 1 },   // М §8.5
+  "xscriptAlarm": { "rate": 0.15, "minOccurrences": 10, "afterDays": 14 },   // М §9.7
+  "vowelAlarm": { "rate": 0.20, "afterNominalWeek": 5 },                     // М §9.7
+  "fatigue": { "window": 5, "formDropNormalized": 0.15, "latencyRise": 0.50 },   // нормировано по элементу и типу задания (R37)
+  "session": { "ceilingMin": 20, "writingPauseEveryMin": [5, 7] },               // М §6.1, пауза E28
+  "slant": { "left": { "allowFromVertical": true, "backhandToleranceDeg": 5 } }   // М §6.3
+}

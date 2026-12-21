@@ -1,0 +1,17 @@
+{
+  "schema": "pfl.config.course/1",
+  "version": "1.0.0",
+  // Числа шлюзов, календаря, сокращённого трека, итоговой проверки и продления: М §8.6–8.7; значения из ARCHITECTURE.md §3.6.
+  "nominalWeeks": 12, "extensionUntilWeek": 16, "maxLeadWeeks": 1,
+  "blockGate": {   // М §8.6
+    "allLettersAtLeast": "familiar",
+    "masteredShareOfIntroducedSessionsAgo": { "share": 0.80, "sessionsAgo": 2 },
+    "cvcReading": 0.80, "dictationGraphemeScoreLast10": 0.75, "newJoinFamiliesAtLeast": "familiar",
+    "softAfterNominalWeeks": 2, "softPace": { "newLetterEverySessions": 2, "reviewMultiplier": 2 }
+  },
+  "capitals": {
+    "startOnGatePassed": "B6", "groupMasteredShare": 0.80, "maxWeeksPerGroup": 1.5,
+    "reducedTrack": { "ifGateNotPassedByNominalWeek": 8, "required": ["I", "T", "A", "S", "M", "W", "H", "Y", "B", "D"], "plusNameInitial": true }
+  },
+  "finalCheck": { "sessions": 3, "minWeeksAfterLastCapitalIntroduced": 2, "notBeforeNominalWeek": 11, "retestAfterDays": [7, 14] }   // М §8.7
+}

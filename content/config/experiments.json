@@ -1,0 +1,8 @@
+{
+  "schema": "pfl.config.experiments/1",
+  "version": "1.0.0",
+  // Экспериментальные условия пилота (A21; М §12.2 H2b, H5). В поставке — пусто: пример из §3.6 живёт в тестах, чтобы не включать условия ребёнку.
+  // Формат: conditions[{id, overrides{ключ: значение}}], assignments[{profile: "*"|число, items: [id элемента], condition, from: "yyyy-MM-dd"}].
+  "conditions": [],
+  "assignments": []
+}

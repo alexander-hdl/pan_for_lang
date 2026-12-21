@@ -18,6 +18,7 @@ public static class PflApp
         root.Subcommands.Add(StyleCommands.CreateValidateCommand());
         root.Subcommands.Add(StyleCommands.CreateRenderCommand());
         root.Subcommands.Add(EvalCommands.CreateEvalCommand());
+        root.Subcommands.Add(ConfigCommands.CreateValidateConfigCommand());
         return root;
     }
 
