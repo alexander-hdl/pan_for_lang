@@ -49,6 +49,16 @@ public class OutcomeClassifierTests
     }
 
     [Fact]
+    public void ProcessError_Hard_WithWrongOutcomeAndOkAxes_DemotesWithReasonProcessHard()
+    {
+        // Так сборщик (T1.19) передаёт процессную стоп-ошибку жёсткого режима.
+        Assert.Equal(new OutcomeVerdict(CardDecision.Demote, DecisionReason.ProcessHard), Classify(Facts(AttemptOutcome.Wrong, processOk: false), hard: true));
+        // Мягкий режим или процесс верен — причина прежняя.
+        Assert.Equal(DecisionReason.Wrong, Classify(Facts(AttemptOutcome.Wrong, processOk: false), hard: false).Reason);
+        Assert.Equal(DecisionReason.Wrong, Classify(Facts(AttemptOutcome.Wrong, processOk: true), hard: true).Reason);
+    }
+
+    [Fact]
     public void ProcessError_Soft_OnlyBlocksAdvance_WhenOutcomeIsCorrect()
     {
         Assert.Equal(new OutcomeVerdict(CardDecision.Keep, DecisionReason.ProcessSoft), Classify(Facts(processOk: false)));

@@ -149,7 +149,8 @@ public sealed class OutcomeClassifier
 
         if (facts.Outcome == AttemptOutcome.Wrong)
         {
-            return new(CardDecision.Demote, DecisionReason.Wrong);
+            // Оси верны, а исход wrong — так сборщик передаёт процессную стоп-ошибку жёсткого режима: причина — ProcessHard.
+            return new(CardDecision.Demote, facts.ProcessOk == false && ProcessErrorsHard ? DecisionReason.ProcessHard : DecisionReason.Wrong);
         }
 
         if (facts.ProcessOk == false)
