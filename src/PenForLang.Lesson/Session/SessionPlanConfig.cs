@@ -24,7 +24,10 @@ public sealed record SessionPlanConfig
     /// <summary>Новых слов одной темы за занятие (<c>learner.vocab.maxNewPerTheme</c>).</summary>
     public required int MaxNewPerTheme { get; init; }
 
-    /// <summary>Отдельных заданий повторения (<c>thresholds.loadAndNew.maxSeparateReviewTasks</c>).</summary>
+    /// <summary>
+    /// Порог отдельных заданий повторения в плане (<c>thresholds.loadAndNew.maxSeparateReviewTasks</c>, М §8.3): больше — новое не вводится.
+    /// Повторение этим числом не обрезается.
+    /// </summary>
     public required int MaxSeparateReviewTasks { get; init; }
 
     /// <summary>Порог просроченных карточек значения (<c>thresholds.loadAndNew.maxOverdueMeaningCards</c>).</summary>
@@ -65,6 +68,24 @@ public sealed record SessionPlanConfig
 
     /// <summary>Повторов одного элемента за занятие (<c>scheduler.plan.maxRequeuesPerItem</c>).</summary>
     public required int MaxRequeuesPerItem { get; init; }
+
+    /// <summary>Уровень опоры нового слова E37 (<c>scheduler.plan.levels.E37</c>).</summary>
+    public required SupportLevel LevelNewWord { get; init; }
+
+    /// <summary>Уровень опоры фразы E21 (<c>scheduler.plan.levels.E21</c>).</summary>
+    public required SupportLevel LevelPhrase { get; init; }
+
+    /// <summary>Уровень опоры диктанта E16 (<c>scheduler.plan.levels.E16</c>).</summary>
+    public required SupportLevel LevelDictation { get; init; }
+
+    /// <summary>Уровень опоры повторения значения E39 (<c>scheduler.plan.levels.E39</c>).</summary>
+    public required SupportLevel LevelMeaning { get; init; }
+
+    /// <summary>Уровень опоры чтения E14 (<c>scheduler.plan.levels.E14</c>).</summary>
+    public required SupportLevel LevelRead { get; init; }
+
+    /// <summary>Нижняя граница опоры повторения буквы E04 (<c>scheduler.plan.levels.E04</c>).</summary>
+    public required SupportLevel LevelReviewLetterFloor { get; init; }
 
     /// <summary>Читает конфигурацию из снимка.</summary>
     /// <exception cref="ConfigException">Ключа нет, тип не тот или значение вне допустимого.</exception>
@@ -121,6 +142,19 @@ public sealed record SessionPlanConfig
             return new PlanStep("E04", SupportLevel.L1);
         }
 
+        SupportLevel Level(string code)
+        {
+            string key = "scheduler.plan.levels." + code;
+            string text = Read(key, () => snapshot.GetString(key), "L1");
+            if (Enum.TryParse(text, false, out SupportLevel level) && level is >= SupportLevel.L4 and <= SupportLevel.L0 && text.Length == 2)
+            {
+                return level;
+            }
+
+            issues.Add($"{key}: '{text}' must be one of L4..L0");
+            return SupportLevel.L1;
+        }
+
         int letters = Int("thresholds.newPerSession.letters", 0);
         int words = Int("thresholds.activeWords.newPerSessionMax", 0);
         int perWeek = Int("learner.vocab.newPerWeekMax", 0);
@@ -139,6 +173,12 @@ public sealed record SessionPlanConfig
         int minRead = Int("scheduler.plan.minWordsForRead", 1);
         int phrases = Int("scheduler.plan.maxPhrases", 0);
         int perItem = Int("scheduler.plan.maxRequeuesPerItem", 0);
+        SupportLevel levelE37 = Level("E37");
+        SupportLevel levelE21 = Level("E21");
+        SupportLevel levelE16 = Level("E16");
+        SupportLevel levelE39 = Level("E39");
+        SupportLevel levelE14 = Level("E14");
+        SupportLevel levelE04 = Level("E04");
         if (steps.IsDefaultOrEmpty && issues.Count == 0)
         {
             issues.Add("scheduler.plan.newLetterSteps: must not be empty");
@@ -176,6 +216,12 @@ public sealed record SessionPlanConfig
             MinWordsForRead = minRead,
             MaxPhrases = phrases,
             MaxRequeuesPerItem = perItem,
+            LevelNewWord = levelE37,
+            LevelPhrase = levelE21,
+            LevelDictation = levelE16,
+            LevelMeaning = levelE39,
+            LevelRead = levelE14,
+            LevelReviewLetterFloor = levelE04,
         };
     }
 }

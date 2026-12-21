@@ -157,12 +157,27 @@ public sealed class LessonService
         var introducedWords = new Dictionary<string, DateOnly>(StringComparer.Ordinal);
         var donePhrases = new HashSet<string>(StringComparer.Ordinal);
         string letterPrefix = $"letter/{style}/";
+        // Буква «введена», если у неё есть головная карточка (были попытки) или статус не ниже «изучается»; строка item_state
+        // с одним показом образца (E01 без попыток) буквой введённой не делает — она снова предлагается как новая.
+        var cardLetters = new HashSet<string>(StringComparer.Ordinal);
+        foreach (CardState c in cards)
+        {
+            if (c.Kind == CardKind.WriteSoundCursive && c.Item.Value.StartsWith(letterPrefix, StringComparison.Ordinal))
+            {
+                cardLetters.Add(c.Item.Value[letterPrefix.Length..]);
+            }
+        }
+
         foreach (ItemProgress item in items)
         {
             string id = item.Item.Value;
             if (id.StartsWith(letterPrefix, StringComparison.Ordinal))
             {
-                letters[id[letterPrefix.Length..]] = new LetterKnowledge(item.Status, item.Support.Level, item.FirstEncounterOn);
+                string letter = id[letterPrefix.Length..];
+                if (item.Status >= MasteryStatus.Learning || cardLetters.Contains(letter))
+                {
+                    letters[letter] = new LetterKnowledge(item.Status, item.Support.Level, item.FirstEncounterOn);
+                }
             }
             else if (id.StartsWith("word/", StringComparison.Ordinal))
             {

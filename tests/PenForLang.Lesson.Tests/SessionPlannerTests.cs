@@ -34,6 +34,12 @@ public sealed class SessionPlannerTests
         Assert.Equal(new PlanStep("E04", SupportLevel.L1), c.NewLetterSteps[^1]);
         Assert.Equal(new PlanStep("E07", SupportLevel.L1), c.EndReturnLetter);
         Assert.Equal(2, c.MaxRequeuesPerItem);
+        Assert.Equal(SupportLevel.L3, c.LevelNewWord);
+        Assert.Equal(SupportLevel.L3, c.LevelPhrase);
+        Assert.Equal(SupportLevel.L1, c.LevelDictation);
+        Assert.Equal(SupportLevel.L1, c.LevelMeaning);
+        Assert.Equal(SupportLevel.L1, c.LevelRead);
+        Assert.Equal(SupportLevel.L1, c.LevelReviewLetterFloor);
     }
 
     [Fact]
@@ -124,10 +130,79 @@ public sealed class SessionPlannerTests
         Assert.Contains("E01", Codes(atLimit));
         Assert.DoesNotContain(atLimit.Notes, n => n.Key == "plan.noNew.overdueMeaning");
 
+        // Перегрузка карточками значения останавливает только новые слова, новая буква вводится (М §14, §8.5).
         SessionPlan over = Plan(Input(Know(7), words, order: ["a", "b", "c"]));
-        Assert.DoesNotContain("E01", Codes(over));
+        Assert.Contains("E01", Codes(over));
         Assert.DoesNotContain("E37", Codes(over));
         Assert.Contains(over.Notes, n => n.Key == "plan.noNew.overdueMeaning");
+    }
+
+    [Fact]
+    public void Review_above_the_threshold_blocks_all_new_and_keeps_every_review_task()
+    {
+        SessionPlanConfig c = Config();
+        var letters = Enumerable.Range(0, 10).Select(i => ((char)('a' + i)).ToString()).ToArray();
+        PlanKnowledge know = new()
+        {
+            Letters = Letters(Today.AddDays(-9), letters),
+            Cards = [.. letters.Select((l, i) => Card(CardKind.WriteSoundCursive, LetterId(l), Today.AddDays(-i - 1)))],
+        };
+        SessionPlan plan = Plan(Input(know, [Word("ab")], order: ["z"]), c);
+        TaskSpec[] review = [.. plan.Tasks.TakeWhile(t => t.Origin == TaskOrigin.Plan)];
+        Assert.Equal(10, review.Length); // повторение не теряется молча
+        Assert.True(review.Length > c.MaxSeparateReviewTasks);
+        Assert.Equal("j", review[0].Target.Value); // самая давняя просрочка первой
+        Assert.DoesNotContain("E01", Codes(plan));
+        Assert.DoesNotContain("E37", Codes(plan));
+        Assert.Contains(plan.Notes, n => n is { Key: "plan.noNew.reviewLoad", Item: "10" });
+
+        // На пороге новое вводится.
+        PlanKnowledge atLimit = know with { Cards = [.. know.Cards.Take(c.MaxSeparateReviewTasks)] };
+        Assert.Contains("E01", Codes(Plan(Input(atLimit, order: ["z"]), c)));
+    }
+
+    [Fact]
+    public void Levels_come_from_configuration()
+    {
+        SessionPlanConfig c = Config() with
+        {
+            LevelNewWord = SupportLevel.L2,
+            LevelPhrase = SupportLevel.L2,
+            LevelDictation = SupportLevel.L0,
+            LevelRead = SupportLevel.L0,
+        };
+        var introduced = new Dictionary<string, DateOnly> { ["aa"] = Today.AddDays(-8), ["ab"] = Today.AddDays(-7), ["ba"] = Today.AddDays(-6) };
+        PlanKnowledge know = new() { Letters = Letters(Today.AddDays(-9), "a", "b"), IntroducedWords = introduced };
+        SessionPlan plan = Plan(Input(know, [Word("aa"), Word("ab"), Word("ba"), Word("bb")], [new PlanPhrase("p", "ab")], order: ["c"]), c);
+        Assert.All(Of(plan, "E37"), t => Assert.Equal(SupportLevel.L2, t.Level));
+        Assert.All(Of(plan, "E21"), t => Assert.Equal(SupportLevel.L2, t.Level));
+        Assert.All(Of(plan, "E16"), t => Assert.Equal(SupportLevel.L0, t.Level));
+        Assert.All(Of(plan, "E14"), t => Assert.Equal(SupportLevel.L0, t.Level));
+        Assert.NotEmpty(Of(plan, "E37"));
+        Assert.NotEmpty(Of(plan, "E16"));
+        Assert.NotEmpty(Of(plan, "E21"));
+        Assert.NotEmpty(Of(plan, "E14"));
+    }
+
+    [Fact]
+    public void Word_with_a_learning_letter_is_copied_but_not_dictated()
+    {
+        // b — «изучается»: слово с ней допускается в E37 (копия), но не в диктант E16 (М §8.4, п. 5).
+        var letters = LettersWith(MasteryStatus.Familiar, Today.AddDays(-9), "a");
+        letters["b"] = new LetterKnowledge(MasteryStatus.Learning, SupportLevel.L2, Today.AddDays(-9));
+        PlanKnowledge know = new() { Letters = letters, IntroducedWords = new Dictionary<string, DateOnly> { ["ba"] = Today.AddDays(-5), ["aa"] = Today.AddDays(-5) } };
+        SessionPlan plan = Plan(Input(know, [Word("ab"), Word("ba"), Word("aa")], order: ["c"]));
+        Assert.Equal(["ab"], Of(plan, "E37").Select(t => t.Target.Value));
+        Assert.Equal(["aa"], Of(plan, "E16").Select(t => t.Target.Value));
+
+        // Просроченная запись слова с «изучаемой» буквой тоже не диктуется.
+        PlanKnowledge due = know with { Cards = [Card(CardKind.WriteWord, "word/ba", Today.AddDays(-1))] };
+        Assert.DoesNotContain("ba", Of(Plan(Input(due, [Word("ba"), Word("aa")], order: ["c"])), "E16").Select(t => t.Target.Value));
+
+        // Буква ниже «изучается» не допускает слово даже в копию.
+        var locked = LettersWith(MasteryStatus.Locked, Today.AddDays(-9), "b");
+        locked["a"] = letters["a"];
+        Assert.Empty(Of(Plan(Input(new PlanKnowledge { Letters = locked }, [Word("ab")], order: ["c"])), "E37"));
     }
 
     [Theory]
@@ -195,7 +270,7 @@ public sealed class SessionPlannerTests
     {
         var letters = Letters(Today.AddDays(-9), "a", "b", "c");
         letters["a"] = new LetterKnowledge(MasteryStatus.Familiar, SupportLevel.L3, Today.AddDays(-9));
-        letters["b"] = new LetterKnowledge(MasteryStatus.Learning, SupportLevel.L0, Today.AddDays(-9));
+        letters["b"] = new LetterKnowledge(MasteryStatus.Familiar, SupportLevel.L0, Today.AddDays(-9));
         letters["c"] = new LetterKnowledge(MasteryStatus.Learning, SupportLevel.L2, Today);
         PlanWord[] words = [Word("ab"), Word("ba")];
         PlanKnowledge know = new()
@@ -222,22 +297,6 @@ public sealed class SessionPlannerTests
         Assert.Equal(FeedbackPolicyKind.RevealAnswer, review[3].FeedbackPolicy);
         Assert.Equal(new ItemRef(ItemKind.Word, "ab", null), review[1].Target);
         Assert.Equal("E01", plan.Tasks[review.Length].ExerciseCode);
-    }
-
-    [Fact]
-    public void Review_is_capped()
-    {
-        SessionPlanConfig c = Config();
-        var letters = Enumerable.Range(0, 10).Select(i => ((char)('a' + i)).ToString()).ToArray();
-        PlanKnowledge know = new()
-        {
-            Letters = Letters(Today.AddDays(-9), letters),
-            Cards = [.. letters.Select((l, i) => Card(CardKind.WriteSoundCursive, LetterId(l), Today.AddDays(-i - 1)))],
-        };
-        SessionPlan plan = Plan(Input(know, order: ["z"]), c);
-        TaskSpec[] review = [.. plan.Tasks.TakeWhile(t => t.Origin == TaskOrigin.Plan)];
-        Assert.Equal(c.MaxSeparateReviewTasks, review.Length);
-        Assert.Equal("j", review[0].Target.Value); // самая давняя просрочка первой
     }
 
     [Fact]
@@ -275,19 +334,27 @@ public sealed class SessionPlannerTests
     }
 
     [Fact]
-    public void Max_tasks_trims_the_tail_but_never_the_new_letter()
+    public void Max_tasks_cuts_new_before_review_and_notes_the_review_that_did_not_fit()
     {
-        SessionPlanConfig c = Config() with { MaxTasks = 8 };
         var letters = Enumerable.Range(0, 6).Select(i => ((char)('a' + i)).ToString()).ToArray();
         PlanKnowledge know = new()
         {
             Letters = Letters(Today.AddDays(-9), letters),
             Cards = [.. letters.Select((l, i) => Card(CardKind.WriteSoundCursive, LetterId(l), Today.AddDays(-i - 1)))],
         };
-        SessionPlan plan = Plan(Input(know, order: ["z"]), c);
-        Assert.Equal(8, plan.Tasks.Count);
-        Assert.Equal(["E01", "E02", "E03", "E04", "E04", "E07"], plan.Tasks.Skip(2).Select(t => t.ExerciseCode));
-        Assert.Contains(plan.Notes, n => n.Key == "plan.trimmed");
+
+        // 6 повторений + 6 заданий новой буквы > 8: новая буква уходит целиком, повторение цело.
+        SessionPlan plan = Plan(Input(know, order: ["z"]), Config() with { MaxTasks = 8 });
+        Assert.Equal(6, plan.Tasks.Count);
+        Assert.All(plan.Tasks, t => Assert.Equal(TaskOrigin.Plan, t.Origin));
+        Assert.Contains(plan.Notes, n => n is { Key: "plan.trimmed", Item: "6" });
+        Assert.DoesNotContain(plan.Notes, n => n.Key == "plan.trimmed.review");
+
+        // Потолок меньше повторения: лишнее повторение остаётся просроченным, заметка с числом; самые давние сохранены.
+        SessionPlan tight = Plan(Input(know, order: ["z"]), Config() with { MaxTasks = 4 });
+        Assert.Equal(4, tight.Tasks.Count);
+        Assert.Equal(["f", "e", "d", "c"], tight.Tasks.Select(t => t.Target.Value));
+        Assert.Contains(tight.Notes, n => n is { Key: "plan.trimmed.review", Item: "2" });
     }
 
     [Fact]

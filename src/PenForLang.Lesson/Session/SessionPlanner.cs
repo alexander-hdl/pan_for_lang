@@ -38,35 +38,20 @@ public sealed class SessionPlanner
             wordsById.TryAdd(w.Id, w);
         }
 
-        // --- б) нагрузка: вводить ли новое
-        int overdueMeaning = know.Cards.Count(c => c.Kind == CardKind.RecallMeaningWord && c.IsDue(date));
-        bool noNew = false;
-        if (overdueMeaning > _config.MaxOverdueMeaningCards)
-        {
-            noNew = true;
-            notes.Add(new PlanNote("plan.noNew.overdueMeaning", null));
-        }
+        // Допуск букв (М §8.4, п. 5): в копию (E37, E21) — статус ≥ «изучается»; в диктант (E16, E39) — ≥ «знакома».
+        HashSet<char> copyLetters = LettersWithStatus(know, MasteryStatus.Learning);
+        HashSet<char> dictationLetters = LettersWithStatus(know, MasteryStatus.Familiar);
 
-        if (IsSuccessLow(know.RecentOutcomes))
-        {
-            noNew = true;
-            notes.Add(new PlanNote("plan.noNew.lowSuccess", null));
-        }
-
-        // --- а) повторение
+        // --- а) повторение: все просроченные карточки, без потолка (потолок занятия режет новое раньше повторения)
         var review = new List<Draft>();
         var reviewedWords = new HashSet<string>(StringComparer.Ordinal);
+        int reviewSkippedLetters = 0;
         IEnumerable<CardState> due = know.Cards
             .Where(c => c.Kind is CardKind.WriteSoundCursive or CardKind.WriteWord or CardKind.RecallMeaningWord && c.IsDue(date))
             .OrderBy(c => c.DueOn)
             .ThenBy(c => c.Item.Value, StringComparer.Ordinal);
         foreach (CardState card in due)
         {
-            if (review.Count >= _config.MaxSeparateReviewTasks)
-            {
-                break;
-            }
-
             string[] parts = card.Item.Value.Split('/');
             if (card.Kind == CardKind.WriteSoundCursive)
             {
@@ -77,7 +62,7 @@ public sealed class SessionPlanner
                     continue;
                 }
 
-                SupportLevel level = lk is null || lk.Level == SupportLevel.L0 ? SupportLevel.L1 : lk.Level;
+                SupportLevel level = lk is null || lk.Level == SupportLevel.L0 ? _config.LevelReviewLetterFloor : lk.Level;
                 review.Add(new Draft("E04", LetterTarget(letter, input), level, ScenarioMode.Adaptive, TaskOrigin.Plan));
             }
             else
@@ -88,15 +73,52 @@ public sealed class SessionPlanner
                     continue;
                 }
 
+                if (!LettersCovered(word.Text, dictationLetters))
+                {
+                    reviewSkippedLetters++;
+                    continue;
+                }
+
                 string code = card.Kind == CardKind.WriteWord ? "E16" : "E39";
-                review.Add(new Draft(code, WordTarget(word), SupportLevel.L1, ScenarioMode.Adaptive, TaskOrigin.Plan));
+                SupportLevel wordLevel = card.Kind == CardKind.WriteWord ? _config.LevelDictation : _config.LevelMeaning;
+                review.Add(new Draft(code, WordTarget(word), wordLevel, ScenarioMode.Adaptive, TaskOrigin.Plan));
                 reviewedWords.Add(id);
             }
         }
 
+        if (reviewSkippedLetters > 0)
+        {
+            notes.Add(new PlanNote("plan.skipped.review.letters", reviewSkippedLetters.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        // --- б) нагрузка и новое (М §8.3, §8.5, §14): отдельных заданий повторения больше порога или низкая успешность —
+        // не вводятся ни буквы, ни слова; просроченных карточек значения больше порога — не вводятся только слова.
+        bool noNewLetters = false;
+        bool noNewWords = false;
+        if (review.Count > _config.MaxSeparateReviewTasks)
+        {
+            noNewLetters = true;
+            noNewWords = true;
+            notes.Add(new PlanNote("plan.noNew.reviewLoad", review.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (IsSuccessLow(know.RecentOutcomes))
+        {
+            noNewLetters = true;
+            noNewWords = true;
+            notes.Add(new PlanNote("plan.noNew.lowSuccess", null));
+        }
+
+        int overdueMeaning = know.Cards.Count(c => c.Kind == CardKind.RecallMeaningWord && c.IsDue(date));
+        if (overdueMeaning > _config.MaxOverdueMeaningCards)
+        {
+            noNewWords = true;
+            notes.Add(new PlanNote("plan.noNew.overdueMeaning", null));
+        }
+
         // --- в) новая буква
         var newLetters = new List<string>();
-        if (!noNew)
+        if (!noNewLetters)
         {
             foreach (string letter in input.LetterOrder)
             {
@@ -129,20 +151,19 @@ public sealed class SessionPlanner
             returns.Add(new Draft(_config.EndReturnLetter.ExerciseCode, LetterTarget(letter, input), _config.EndReturnLetter.Level, ScenarioMode.Adaptive, TaskOrigin.Plan));
         }
 
-        // --- множество введённых букв (с учётом новой буквы этого плана)
-        var introduced = new HashSet<char>();
-        foreach (string k in know.Letters.Keys.Concat(newLetters))
+        // Буквы этого плана к моменту слов пройдут показ и копию — допускаются в копию.
+        foreach (string k in newLetters)
         {
             foreach (char ch in k)
             {
-                introduced.Add(char.ToLowerInvariant(ch));
+                copyLetters.Add(char.ToLowerInvariant(ch));
             }
         }
 
         // --- г) новые слова
         var newWords = new List<Draft>();
         var newWordIds = new HashSet<string>(StringComparer.Ordinal);
-        if (!noNew)
+        if (!noNewWords)
         {
             int introducedWeek = know.IntroducedWords.Values.Count(d => d > date.AddDays(-7));
             int limit = Math.Min(_config.NewWordsPerSession, _config.NewWordsPerWeek - introducedWeek);
@@ -161,7 +182,7 @@ public sealed class SessionPlanner
                     continue;
                 }
 
-                if (!LettersCovered(w.Text, introduced))
+                if (!LettersCovered(w.Text, copyLetters))
                 {
                     blocked++;
                     continue;
@@ -200,7 +221,7 @@ public sealed class SessionPlanner
                     perTheme[t] = perTheme.GetValueOrDefault(t) + 1;
                 }
 
-                newWords.Add(new Draft("E37", WordTarget(w), SupportLevel.L3, ScenarioMode.FirstEncounter, TaskOrigin.FirstEncounter));
+                newWords.Add(new Draft("E37", WordTarget(w), _config.LevelNewWord, ScenarioMode.FirstEncounter, TaskOrigin.FirstEncounter));
                 newWordIds.Add(w.Id);
             }
         }
@@ -208,13 +229,14 @@ public sealed class SessionPlanner
         // --- д) диктанты
         var dictations = new List<Draft>();
         IEnumerable<(string Id, DateOnly On)> older = know.IntroducedWords
-            .Where(kv => wordsById.ContainsKey(kv.Key) && kv.Value != date && !reviewedWords.Contains(kv.Key) && !newWordIds.Contains(kv.Key))
+            .Where(kv => wordsById.TryGetValue(kv.Key, out PlanWord? dw) && kv.Value != date && !reviewedWords.Contains(kv.Key) && !newWordIds.Contains(kv.Key)
+                && LettersCovered(dw.Text, dictationLetters))
             .Select(kv => (Id: kv.Key, On: kv.Value))
             .OrderBy(x => x.On)
             .ThenBy(x => x.Id, StringComparer.Ordinal);
         foreach ((string id, _) in older.Take(_config.MaxDictations))
         {
-            dictations.Add(new Draft("E16", WordTarget(wordsById[id]), SupportLevel.L1, ScenarioMode.Adaptive, TaskOrigin.Plan));
+            dictations.Add(new Draft("E16", WordTarget(wordsById[id]), _config.LevelDictation, ScenarioMode.Adaptive, TaskOrigin.Plan));
         }
 
         // --- е) чтение
@@ -230,7 +252,7 @@ public sealed class SessionPlanner
             for (int i = 0; i < _config.MaxReadTasks && readable.Count > 0; i++)
             {
                 int pick = rng.NextInt32(readable.Count);
-                reads.Add(new Draft("E14", WordTarget(readable[pick]), SupportLevel.L1, ScenarioMode.Adaptive, TaskOrigin.Plan));
+                reads.Add(new Draft("E14", WordTarget(readable[pick]), _config.LevelRead, ScenarioMode.Adaptive, TaskOrigin.Plan));
                 readable.RemoveAt(pick);
             }
         }
@@ -248,24 +270,53 @@ public sealed class SessionPlanner
                 break;
             }
 
-            if (!know.DonePhrases.Contains(p.Id) && LettersCovered(p.Text, introduced))
+            if (!know.DonePhrases.Contains(p.Id) && LettersCovered(p.Text, copyLetters))
             {
-                phrases.Add(new Draft("E21", new ItemRef(ItemKind.Phrase, p.Id, input.Style), SupportLevel.L3, ScenarioMode.Adaptive, TaskOrigin.Plan));
+                phrases.Add(new Draft("E21", new ItemRef(ItemKind.Phrase, p.Id, input.Style), _config.LevelPhrase, ScenarioMode.Adaptive, TaskOrigin.Plan));
             }
         }
 
-        // --- з) потолок: режем с конца диктанты/чтение/фразу, затем повторение
+        // --- з) потолок: новое режется раньше повторения (М §8.3, §8.5): фраза, чтение, новые слова, блок новой буквы целиком
+        // (шаги и возврат вместе), затем диктанты и, в последнюю очередь, повторение; несколько непоместившихся повторений
+        // остаются просроченными до следующего занятия — об этом заметка plan.trimmed.review.
         int total = review.Count + letterSteps.Count + newWords.Count + dictations.Count + reads.Count + phrases.Count + returns.Count;
         int trimmed = 0;
+        int trimmedReview = 0;
         while (total > _config.MaxTasks)
         {
-            List<Draft>? from = phrases.Count > 0 ? phrases : reads.Count > 0 ? reads : dictations.Count > 0 ? dictations : review.Count > 0 ? review : null;
-            if (from is null)
+            List<Draft>? from = phrases.Count > 0 ? phrases : reads.Count > 0 ? reads : newWords.Count > 0 ? newWords : null;
+            if (from is not null)
+            {
+                from.RemoveAt(from.Count - 1);
+                total--;
+                trimmed++;
+                continue;
+            }
+
+            if (letterSteps.Count + returns.Count > 0)
+            {
+                int block = letterSteps.Count + returns.Count;
+                letterSteps.Clear();
+                returns.Clear();
+                total -= block;
+                trimmed += block;
+                continue;
+            }
+
+            if (dictations.Count > 0)
+            {
+                dictations.RemoveAt(dictations.Count - 1);
+            }
+            else if (review.Count > 0)
+            {
+                review.RemoveAt(review.Count - 1);
+                trimmedReview++;
+            }
+            else
             {
                 break;
             }
 
-            from.RemoveAt(from.Count - 1);
             total--;
             trimmed++;
         }
@@ -273,6 +324,11 @@ public sealed class SessionPlanner
         if (trimmed > 0)
         {
             notes.Add(new PlanNote("plan.trimmed", trimmed.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if (trimmedReview > 0)
+        {
+            notes.Add(new PlanNote("plan.trimmed.review", trimmedReview.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         // --- и) сборка заданий
@@ -323,6 +379,25 @@ public sealed class SessionPlanner
         }
 
         return true;
+    }
+
+    private static HashSet<char> LettersWithStatus(PlanKnowledge know, MasteryStatus min)
+    {
+        var set = new HashSet<char>();
+        foreach ((string key, LetterKnowledge lk) in know.Letters)
+        {
+            if (lk.Status < min)
+            {
+                continue;
+            }
+
+            foreach (char ch in key)
+            {
+                set.Add(char.ToLowerInvariant(ch));
+            }
+        }
+
+        return set;
     }
 
     private static ItemRef LetterTarget(string letter, PlanningInput input) => new(ItemKind.Letter, letter, input.Style);

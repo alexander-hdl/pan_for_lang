@@ -245,6 +245,34 @@ public class LessonServiceTests
     }
 
     [Fact]
+    public async Task Letter_only_shown_and_then_the_program_closed_is_offered_as_new_again_and_not_reviewed()
+    {
+        using var rig = new LessonRig();
+        LessonSession first = rig.Service.StartSession(rig.ProfileId, LessonRig.Day0);
+        TaskSpec e01 = first.NextTask()!;
+        Assert.Equal("E01", e01.ExerciseCode);
+        await first.RunTaskAsync(e01, rig.Host, CancellationToken.None);
+        await first.FinishAsync("aborted");
+
+        using (IProgressTransaction tx = rig.Database.Begin())
+        {
+            ItemProgress a = tx.Items.Get(rig.ProfileId, LetterA)!;
+            Assert.True(a.DemoShown);
+            Assert.True(a.Status < MasteryStatus.Learning);
+            Assert.Null(tx.Cards.Get(rig.ProfileId, LetterA, CardKind.WriteSoundCursive));
+        }
+
+        rig.Reopen();
+        LessonSession second = rig.Service.StartSession(rig.ProfileId, LessonRig.Day0.AddDays(1));
+
+        Assert.Contains(second.Plan.Tasks, t => t.ExerciseCode == "E01" && t.Target.Value == "a");
+        Assert.DoesNotContain(second.Plan.Tasks, t => t.Origin == TaskOrigin.Plan && t.ExerciseCode == "E04" && t.Target.Value == "a");
+        Assert.DoesNotContain(second.Plan.Tasks, t => t.ExerciseCode is "E37" or "E16");
+        Assert.DoesNotContain(second.Plan.Tasks, t => t.Target.Value == "i");
+        await second.FinishAsync("aborted");
+    }
+
+    [Fact]
     public async Task A_wrong_attempt_puts_the_same_task_back_two_to_four_tasks_later()
     {
         using var rig = new LessonRig();

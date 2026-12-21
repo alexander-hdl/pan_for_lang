@@ -59,7 +59,10 @@ internal static class SessionTestSupport
         };
 
     public static Dictionary<string, LetterKnowledge> Letters(DateOnly? firstOn, params string[] letters) =>
-        letters.ToDictionary(l => l, _ => new LetterKnowledge(MasteryStatus.Learning, SupportLevel.L2, firstOn));
+        LettersWith(MasteryStatus.Familiar, firstOn, letters);
+
+    public static Dictionary<string, LetterKnowledge> LettersWith(MasteryStatus status, DateOnly? firstOn, params string[] letters) =>
+        letters.ToDictionary(l => l, _ => new LetterKnowledge(status, SupportLevel.L2, firstOn));
 
     public static string Json(SessionPlan plan) => JsonSerializer.Serialize(plan, LessonJsonContext.Default.SessionPlan);
 
