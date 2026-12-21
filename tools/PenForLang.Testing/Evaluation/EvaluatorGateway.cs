@@ -33,6 +33,8 @@ namespace PenForLang.Testing.Evaluation;
 /// <item><c>Extras</c>: <c>Form</c> — форма цели; <c>Stop</c> — <see cref="StopErrorKind.Other"/>, если есть стоп-находка не процессная, иначе <see cref="StopErrorKind.Process"/> при процессной стоп-находке;
 /// <c>CrossAlphabetSubstitution</c> — есть находка <c>L1</c>; <c>PhraseStart</c> — всегда <c>false</c>; <c>AllGraphemesCorrect</c> — решение «цель» и нет находок оси выбора;
 /// <c>ExtraLifts</c> — для слова <c>Detail.Word.LiftsInsideLetter</c>, иначе 0.</item>
+/// <item><c>Input.CorrectGraphemeShare</c> (для E39, М §14.4) — только у слова: доля букв слова, у которых написанная буква совпала с целевой и нет стоп-находок оси выбора.
+/// Графемой считается буква (диграфы пакета слов шлюзу недоступны: он знает только стиль-пакет); для слова с диграфом это приближение.</item>
 /// <item>Стоповость, ось, процессность, приоритет и фраза находки — из <see cref="ErrorCatalog"/> по режиму оценки и контексту буквы. Информационные находки (<see cref="FindingKind.Info"/>) остаются в списке, но не стоп.</item>
 /// <item>Карточка <c>Input.Card</c> — <see cref="ExerciseCards.CardOf"/>; если таблица молчит, для слова — <see cref="CardKind.WriteWord"/>, иначе <see cref="CardKind.WriteSoundCursive"/>.</item>
 /// </list>
@@ -159,14 +161,21 @@ public sealed class EvaluatorGateway : IAttemptEvaluator
         };
 
         var components = ImmutableArray.CreateBuilder<ElementEvaluation>();
+        int correctLetters = 0;
         for (int i = 0; i < s.Letters.Length; i++)
         {
             LetterSummary l = s.Letters[i];
+            ImmutableArray<ErrorFinding> letterFindings = [.. s.Findings.Where(f => f.Where.Place != FindingPlace.Join && f.Where.LetterIndex == l.Index)
+                .Select(f => _catalog.ToErrorFinding(f.Code.ToString(), mode, Map(l.Context)))];
+            if (string.Equals(l.Written, l.Target, StringComparison.Ordinal) && !letterFindings.Any(f => f is { IsStop: true, Axis: FindingAxis.Selection }))
+            {
+                correctLetters++;
+            }
+
             components.Add(new ElementEvaluation
             {
                 Item = new ItemId($"letter/{style}/{l.Target}"),
-                Findings = [.. s.Findings.Where(f => f.Where.Place != FindingPlace.Join && f.Where.LetterIndex == l.Index)
-                    .Select(f => _catalog.ToErrorFinding(f.Code.ToString(), mode, Map(l.Context)))],
+                Findings = letterFindings,
                 ProcessAssessed = l.ProcessOk is not null && l.SegmentationConfident,
                 Form = l.Form,
                 FormBand = FormBand.Learning,
@@ -193,7 +202,8 @@ public sealed class EvaluatorGateway : IAttemptEvaluator
             });
         }
 
-        return Build(task, mode, s, target, components.ToImmutable(), latency, duration, result.Detail.Word?.LiftsInsideLetter ?? 0);
+        double? graphemeShare = s.Letters.Length == 0 ? null : (double)correctLetters / s.Letters.Length;
+        return Build(task, mode, s, target, components.ToImmutable(), latency, duration, result.Detail.Word?.LiftsInsideLetter ?? 0, graphemeShare);
     }
 
     private EvaluatedAttempt Build(
@@ -204,7 +214,8 @@ public sealed class EvaluatorGateway : IAttemptEvaluator
         ImmutableArray<ElementEvaluation> components,
         int? latency,
         int? duration,
-        int extraLifts)
+        int extraLifts,
+        double? graphemeShare = null)
     {
         var input = new AttemptEvaluationInput
         {
@@ -216,6 +227,7 @@ public sealed class EvaluatorGateway : IAttemptEvaluator
             Components = components,
             LatencyMs = latency,
             DurationMs = duration,
+            CorrectGraphemeShare = graphemeShare,
         };
 
         bool anyOther = target.Findings.Any(f => f is { IsStop: true, IsProcess: false });

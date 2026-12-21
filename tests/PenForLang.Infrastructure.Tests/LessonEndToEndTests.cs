@@ -75,6 +75,15 @@ public class LessonEndToEndTests
         Assert.Contains(restarted.Cards, c => c.StartsWith(word + "|RecallMeaningWord|", StringComparison.Ordinal));
         Assert.Contains(restarted.Days.SelectMany(d => d.Tasks), t => t.StartsWith("E37 ", StringComparison.Ordinal));
 
+        // E39: перо пишет слово, а не сдаётся — исход значения строится по доле верных графем и записывается (раньше такая попытка терялась).
+        Assert.Contains(restarted.Days.SelectMany(d => d.Tasks), t => t.StartsWith("E39 ", StringComparison.Ordinal));
+        Assert.Contains(restarted.Outcomes, o => o.StartsWith("RecallMeaningWord/Correct=", StringComparison.Ordinal));
+        Assert.DoesNotContain(restarted.Outcomes, o => o.StartsWith("RecallMeaningWord/NotApplicable=", StringComparison.Ordinal));
+        int[] meaningBoxes = [.. restarted.Cards.Where(c => c.Contains("|RecallMeaningWord|", StringComparison.Ordinal))
+            .Select(c => int.Parse(c.Split('|')[2].Replace("box=", string.Empty, StringComparison.Ordinal), System.Globalization.CultureInfo.InvariantCulture))];
+        _output.WriteLine("meaning cards by box: " + string.Join(", ", meaningBoxes.GroupBy(b => b).OrderBy(g => g.Key).Select(g => $"box{g.Key}={g.Count()}")));
+        Assert.Contains(meaningBoxes, b => b > 1);   // карточки значения продвигаются, а не только опускаются
+
         int tasks = restarted.Days.Sum(d => d.Tasks.Count);
         foreach (string outcome in restarted.Outcomes)
         {
@@ -140,7 +149,6 @@ public class LessonEndToEndTests
             while (session.NextTask() is { } task)
             {
                 issued.Add($"{task.ExerciseCode} {task.Target.Kind}:{task.Target.Value} {task.Level} {task.Origin}");
-                host.GiveUp = task.ExerciseCode == "E39";
                 await session.RunTaskAsync(task, host, CancellationToken.None);
                 Assert.True(issued.Count < 300, "the lesson does not terminate");
             }

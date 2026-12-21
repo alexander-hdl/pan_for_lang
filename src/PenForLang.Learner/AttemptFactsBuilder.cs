@@ -26,6 +26,10 @@ namespace PenForLang.Learner;
 /// <para>Низкая уверенность или нераспознанная попытка (<c>U0</c>): по одному факту на элемент с исходом «не применимо», осями «не зачисляется»
 /// и <see cref="Confidence.Low"/>. «Не помню»: один факт явной карточки, неявных нет; <c>wrong</c> — только у
 /// <see cref="CardKind.RecallMeaningWord"/> (М §14.4). Бумага, пробная попытка и диагностика: <c>MeasurementOnly</c> у всех фактов.</para>
+/// <para>E39 (<see cref="CardKind.RecallMeaningWord"/>, М §14.4): исход значения — по <see cref="AttemptEvaluationInput.CorrectGraphemeShare"/> против
+/// <c>learner.vocab.correctGraphemeShare</c> (<c>correct</c> / <c>slow</c> по латентности слова или подсказке / <c>wrong</c>), оси — <c>implicitCredit.meaningRecall.axes</c>.
+/// Если значение не <c>wrong</c>, сборщик добавляет неявный факт карточки <see cref="CardKind.WriteWord"/> (<c>alsoCredits</c>) и факты составляющих, как у диктанта;
+/// при <c>wrong</c> написание не оценивается — остаётся один факт.</para>
 /// <para>Повторы: за попытку — один факт на пару «элемент + карточка»; побеждает худший исход, оси — худшие, результат не зависит от порядка.</para>
 /// <para>«Только готовые карточки» и «не чаще раза в день» здесь не применяются — это <see cref="Leitner.Apply"/>.</para>
 /// </remarks>
@@ -75,8 +79,8 @@ public sealed class AttemptFactsBuilder
     public CreditedAxes AxesFor(AttemptMode mode) => mode is AttemptMode.Copy or AttemptMode.Trace ? _config.CopyAxes : _config.DictationAxes;
 
     /// <summary>Строит факты: первым идёт факт явной карточки, затем неявные (по порядку первого вхождения в <see cref="AttemptEvaluationInput.Components"/>).</summary>
-    /// <exception cref="ArgumentException">Цель оценки не совпадает с целью задания; форма без порога, с недопустимым порогом или <c>NaN</c>; элемент без головной карточки.</exception>
-    /// <exception cref="NotSupportedException">Явная карточка — <see cref="CardKind.RecallMeaningWord"/> и это не «Не помню»: исход по значению появится в T1.44.</exception>
+    /// <exception cref="ArgumentException">Цель оценки не совпадает с целью задания; форма без порога, с недопустимым порогом или <c>NaN</c>; элемент без головной карточки;
+    /// карточка значения без <see cref="AttemptEvaluationInput.CorrectGraphemeShare"/> (кроме «Не помню» и нераспознанной попытки).</exception>
     public ImmutableArray<AttemptFacts> Build(AttemptContext context, AttemptEvaluationInput input)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -100,11 +104,6 @@ public sealed class AttemptFactsBuilder
             return [gave];
         }
 
-        if (card == CardKind.RecallMeaningWord)
-        {
-            throw new NotSupportedException("The outcome of the meaning card (share of correct graphemes, methodology §14.4) is implemented in T1.44; until then only 'gave up' is supported.");
-        }
-
         var facts = new List<AttemptFacts>(1 + input.Components.Length);
         if (!input.Recognized || input.Confidence == Confidence.Low)
         {
@@ -118,7 +117,24 @@ public sealed class AttemptFactsBuilder
         }
 
         CreditedAxes axes = AxesFor(context.Mode);
-        facts.Add(Evaluate(context, input, input.Target, card, axes, measurementOnly, isTarget: true));
+        if (card == CardKind.RecallMeaningWord)
+        {
+            // E39 (М §14.4): исход значения — по доле верных графем; при «неверно» написание не оценивается.
+            AttemptFacts meaning = MeaningFact(context, input, measurementOnly);
+            facts.Add(meaning);
+            if (meaning.Outcome == AttemptOutcome.Wrong)
+            {
+                return [meaning];
+            }
+
+            // Верное значение зачисляет и карточку написания слова — тем же механизмом неявного зачисления, что у диктанта.
+            facts.Add(Evaluate(context, input, input.Target, CardKind.WriteWord, axes, measurementOnly, isTarget: true) with { Implicit = true });
+        }
+        else
+        {
+            facts.Add(Evaluate(context, input, input.Target, card, axes, measurementOnly, isTarget: true));
+        }
+
         foreach (ElementEvaluation component in input.Components)
         {
             facts.Add(Evaluate(context, input, component, HeadCardFor(component.Item), axes, measurementOnly, isTarget: false));
@@ -283,6 +299,34 @@ public sealed class AttemptFactsBuilder
             Selection = selection,
             Execution = execution,
             ProcessOk = processStop ? false : axes.Execution && element.ProcessAssessed ? true : null,
+        };
+    }
+
+    /// <summary>Факт карточки значения (E39): доля верных графем против порога; медленно — по латентности слова или подсказке (первые буквы).</summary>
+    private AttemptFacts MeaningFact(AttemptContext context, AttemptEvaluationInput input, bool measurementOnly)
+    {
+        if (input.CorrectGraphemeShare is not { } share || double.IsNaN(share) || share < 0 || share > 1)
+        {
+            throw new ArgumentException("The meaning card needs a correct-grapheme share in 0..1.", nameof(input));
+        }
+
+        AttemptOutcome outcome;
+        if (share < _config.CorrectGraphemeShare - FormEpsilon)
+        {
+            outcome = AttemptOutcome.Wrong;
+        }
+        else
+        {
+            bool slow = input.HintUsed || (input.LatencyMs is { } latency && latency > LatencyLimit(CardKind.RecallMeaningWord));
+            outcome = slow ? AttemptOutcome.Slow : AttemptOutcome.Correct;
+        }
+
+        AxisOutcome Axis(bool credited) => !credited ? AxisOutcome.NotCredited : outcome == AttemptOutcome.Wrong ? AxisOutcome.Failed : AxisOutcome.Ok;
+        return Skeleton(context, input, input.Target, CardKind.RecallMeaningWord, measurementOnly, isTarget: true) with
+        {
+            Outcome = outcome,
+            Selection = Axis(_config.MeaningAxes.Selection),
+            Execution = Axis(_config.MeaningAxes.Execution),
         };
     }
 

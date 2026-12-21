@@ -80,6 +80,9 @@ public sealed record AttemptRecord
     /// <summary>Показанная обратная связь.</summary>
     public FeedbackPlan? Feedback { get; init; }
 
+    /// <summary>Оценка не получена из-за сбоя построения фактов (а не «не распознано», U0): сервис отличает это от попытки без фактов.</summary>
+    public bool FactsFailed { get; init; }
+
     /// <summary>Подсказка использована.</summary>
     public bool HintUsed { get; init; }
 

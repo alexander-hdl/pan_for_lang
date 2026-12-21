@@ -13,7 +13,7 @@ namespace PenForLang.Application.Lesson;
 /// </summary>
 /// <remarks>
 /// <c>null</c> от порта — «не распознано» (<c>U0</c>): фактов нет, сценарий сам попросит один повтор. Исключение порта и ошибка сборки фактов
-/// пишутся в <see cref="ILessonLog"/>; при исключении порта попытка получает один факт «не применимо» (низкая уверенность), занятие идёт дальше.
+/// пишутся в <see cref="ILessonLog"/>; ошибка сборки фактов к тому же даёт <see cref="AttemptAssessment.FactsFailed"/>; при исключении порта попытка получает один факт «не применимо» (низкая уверенность), занятие идёт дальше.
 /// Вид карточки берётся из <see cref="ExerciseCards.CardOf"/>; значение шлюза <see cref="AttemptEvaluationInput.Card"/> используется там,
 /// где таблица молчит (E09, E38…). Оси исполнения и выбора зачисляет сам <see cref="AttemptFactsBuilder"/> по режиму: обводка и копия — только исполнение
 /// (поэтому <see cref="ExerciseCards.ExecutionOnly"/> здесь отдельной обработки не требует).
@@ -126,8 +126,9 @@ public sealed class AttemptAssessor : IAttemptEvaluationSeam
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
         {
+            // Сбой — не «не распознано»: пишем в журнал и помечаем результат, чтобы сервис отличил его от U0.
             _log.Warn("lesson.facts.failed", ex.Message);
-            return AttemptAssessment.None;
+            return AttemptAssessment.None with { FactsFailed = true };
         }
 
         AttemptStatusExtras[] extras = [.. facts.Select(f => ExtrasFor(f, input, targetExtras, context.Mode))];

@@ -161,6 +161,59 @@ public class AttemptAssessorTests
         AttemptAssessment r = await Assess(Assessor(new ScriptedEvaluator(_ => wrong), log), Task_());
         Assert.Empty(r.Facts);
         Assert.Equal("lesson.facts.failed", Assert.Single(log.Entries).Key);
+        Assert.True(r.FactsFailed);   // сбой отличим от «не распознано» (U0)
+    }
+
+    [Fact]
+    public async Task Unrecognized_attempt_is_none_without_facts_failed_flag()
+    {
+        AttemptAssessment r = await Assess(Assessor(new ScriptedEvaluator(_ => null)), Task_());
+        Assert.Empty(r.Facts);
+        Assert.False(r.FactsFailed);
+    }
+
+    private static EvaluatedAttempt MeaningEval(double? share) => new(
+        new AttemptEvaluationInput
+        {
+            LocalDate = default,
+            Card = CardKind.RecallMeaningWord,
+            Target = new ElementEvaluation { Item = new ItemId("word/cat") },
+            Components = [new ElementEvaluation { Item = LetterA }],
+            CorrectGraphemeShare = share,
+        },
+        new AttemptStatusExtras { Mode = AttemptMode.Dictation }, []);
+
+    [Fact]
+    public async Task E39_written_word_is_recorded_as_meaning_outcome_with_implicit_write_word()
+    {
+        AttemptAssessment r = await Assess(Assessor(new ScriptedEvaluator(_ => MeaningEval(1.0))), Task_("E39", ItemKind.Word, "cat"), AttemptEvaluationMode.Dictation);
+
+        Assert.False(r.FactsFailed);
+        Assert.Equal([CardKind.RecallMeaningWord, CardKind.WriteWord, CardKind.WriteSoundCursive], r.Facts.Select(f => f.Card));
+        Assert.Equal(AttemptOutcome.Correct, r.Facts[0].Outcome);
+        Assert.True(r.Facts[1].Implicit);
+        Assert.Equal(r.Facts.Count, r.Extras.Count);
+    }
+
+    [Fact]
+    public async Task E39_below_the_grapheme_threshold_is_wrong_and_without_implicit_facts()
+    {
+        AttemptAssessment r = await Assess(Assessor(new ScriptedEvaluator(_ => MeaningEval(0.2))), Task_("E39", ItemKind.Word, "cat"), AttemptEvaluationMode.Dictation);
+
+        AttemptFacts fact = Assert.Single(r.Facts);
+        Assert.Equal(CardKind.RecallMeaningWord, fact.Card);
+        Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
+    }
+
+    [Fact]
+    public async Task E39_without_a_grapheme_share_is_a_logged_facts_failure_not_a_silent_none()
+    {
+        var log = new ListLessonLog();
+        AttemptAssessment r = await Assess(Assessor(new ScriptedEvaluator(_ => MeaningEval(null)), log), Task_("E39", ItemKind.Word, "cat"), AttemptEvaluationMode.Dictation);
+
+        Assert.True(r.FactsFailed);
+        Assert.Empty(r.Facts);
+        Assert.Equal("lesson.facts.failed", Assert.Single(log.Entries).Key);
     }
 }
 

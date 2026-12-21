@@ -153,6 +153,7 @@ public sealed class ExerciseSteps
             Facts = assessment.Facts,
             Extras = assessment.Extras,
             Feedback = assessment.Feedback,
+            FactsFailed = assessment.FactsFailed,
             ShowAgainUsed = showAgainUsed,
             Restarts = ink.Restarts,
             Completion = ink.Completion,

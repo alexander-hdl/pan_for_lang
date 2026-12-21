@@ -109,6 +109,20 @@ public class EvaluatorGatewayTests
     }
 
     [Fact]
+    public async Task E39_clean_word_has_full_grapheme_share_and_the_meaning_card()
+    {
+        var host = new SyntheticPenHost(Pack);
+        TaskSpec task = Task("E39", new ItemRef(ItemKind.Word, "tin", Zb));
+        InkAttempt ink = await host.CaptureInkAsync(Capture(task.Target), TestContext.Current.CancellationToken);
+
+        EvaluatedAttempt? result = await Gateway.EvaluateAsync(task, ink, AttemptEvaluationMode.Dictation, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal(CardKind.RecallMeaningWord, result.Input.Card);
+        Assert.Equal(1.0, result.Input.CorrectGraphemeShare);
+    }
+
+    [Fact]
     public async Task A_mutated_start_gives_a_process_stop_error_with_a_catalog_phrase()
     {
         var generator = new SynthInkGenerator(Pack.Manifest);

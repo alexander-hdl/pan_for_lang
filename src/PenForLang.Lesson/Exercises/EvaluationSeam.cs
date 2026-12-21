@@ -36,6 +36,12 @@ public sealed record AttemptAssessment(IReadOnlyList<AttemptFacts> Facts, Feedba
     /// </summary>
     public IReadOnlyList<AttemptStatusExtras> Extras { get; init; } = [];
 
+    /// <summary>
+    /// Построение фактов не удалось (исключение сборщика): оценка не получена из-за сбоя, а не потому, что оценщик не распознал попытку (<c>U0</c>).
+    /// Фактов нет, как и у <see cref="None"/>; сервис различает эти случаи по признаку.
+    /// </summary>
+    public bool FactsFailed { get; init; }
+
     /// <summary>Оценки нет.</summary>
     public static AttemptAssessment None { get; } = new([], null);
 }
