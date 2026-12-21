@@ -1,64 +1,61 @@
 namespace PenForLang.Core.Config;
 
 /// <summary>
-/// Ключи конфигурации, у которых по ARCHITECTURE.md §3.6 («Владелец каждого числа — один файл», A25) есть единственный
-/// владелец-файл. Путь — точечный, без имени файла: <c>activeWords.newPerSessionMax</c>. <c>pfl validate-config</c>
-/// проверяет, что каждый такой ключ существует ровно в файле-владельце.
+/// Ключи конфигурации с единственным владельцем-файлом (ARCHITECTURE.md §3.6, «Владелец каждого числа — один файл», A25).
+/// Ключ снимка = имя файла без расширения + точечный путь внутри файла: <c>thresholds.activeWords.newPerSessionMax</c>.
+/// Здесь только ключи, которые уже есть в файлах; ожидаемые позже — во внутреннем списке <see cref="Owners"/> (<c>PendingInV0</c>).
 /// </summary>
 public static class ConfigKeys
 {
     /// <summary>Минимальная высота высокого соединения (<c>scoring.json</c>).</summary>
-    public const string JoinsHighMinHeight = "joins.highMinHeight";
-
-    /// <summary>Порог отрыва гипотез (<c>scoring.json</c>; в V0 ключа ещё нет — появится с гипотезами).</summary>
-    public const string HypLocalMargin = "hyp.localMargin";
-
-    /// <summary>Порог уверенности (<c>scoring.json</c>; в V0 ключа ещё нет).</summary>
-    public const string ConfidenceLowMargin = "confidence.lowMargin";
+    public const string JoinsHighMinHeight = "scoring.joins.highMinHeight";
 
     /// <summary>Политика отложенных штрихов: принимаем (<c>scoring.json</c>).</summary>
-    public const string DeferredAcceptTiming = "deferred.acceptTiming";
+    public const string DeferredAcceptTiming = "scoring.deferred.acceptTiming";
 
-    /// <summary>Эвристики детектора отложенных (<c>scoring.json</c>; префикс, в V0 нет).</summary>
-    public const string DeferredDetectorPrefix = "deferredDetector";
-
-    /// <summary>Завершение попытки (<c>thresholds.json</c>; префикс).</summary>
-    public const string CompletionPrefix = "completion";
+    /// <summary>Завершение попытки (<c>thresholds.json</c>; раздел, не лист).</summary>
+    public const string CompletionPrefix = "thresholds.completion";
 
     /// <summary>Процессные ошибки жёсткие или мягкие (<c>thresholds.json</c>; имя как в М FR-7).</summary>
-    public const string ProcessErrorsHard = "processErrorsHard";
+    public const string ProcessErrorsHard = "thresholds.processErrorsHard";
 
     /// <summary>Окно заглавных (<c>learner.json</c>).</summary>
-    public const string StatusCapitalProcessWindow = "status.capital.processWindow";
+    public const string StatusCapitalProcessWindow = "learner.status.capital.processWindow";
 
     /// <summary>До 2 новых слов за занятие (<c>thresholds.json</c>; М §14.8).</summary>
-    public const string ActiveWordsNewPerSessionMax = "activeWords.newPerSessionMax";
+    public const string ActiveWordsNewPerSessionMax = "thresholds.activeWords.newPerSessionMax";
 
     /// <summary>Просроченные карточки значения (<c>thresholds.json</c>; М §8.5).</summary>
-    public const string LoadAndNewMaxOverdueMeaningCards = "loadAndNew.maxOverdueMeaningCards";
+    public const string LoadAndNewMaxOverdueMeaningCards = "thresholds.loadAndNew.maxOverdueMeaningCards";
 
-    /// <summary>Интервалы коробок Leitner (<c>learner.json</c>; префикс; М §8.3).</summary>
-    public const string LeitnerPrefix = "leitner";
+    /// <summary>Интервалы коробок Leitner (<c>learner.json</c>; раздел; М §8.3).</summary>
+    public const string LeitnerPrefix = "learner.leitner";
 
-    /// <summary>Единственные владельцы ключей, которые пересекаются между файлами: путь (или префикс) → файл, и «ключа в V0 ещё нет».</summary>
-    public static IReadOnlyList<ConfigOwner> Owners { get; } =
+    /// <summary>Таблица владельцев §3.6: в других файлах те же логические параметры появляться не вправе. Путь — внутри файла.</summary>
+    internal static IReadOnlyList<ConfigOwner> Owners { get; } =
     [
-        new(JoinsHighMinHeight, "scoring", false),
-        new(HypLocalMargin, "scoring", true),
-        new(ConfidenceLowMargin, "scoring", true),
-        new(DeferredAcceptTiming, "scoring", false),
-        new(DeferredDetectorPrefix, "scoring", true),
-        new(CompletionPrefix, "thresholds", false),
-        new(ProcessErrorsHard, "thresholds", false),
-        new(StatusCapitalProcessWindow, "learner", false),
-        new(ActiveWordsNewPerSessionMax, "thresholds", false),
-        new(LoadAndNewMaxOverdueMeaningCards, "thresholds", false),
-        new(LeitnerPrefix, "learner", false),
+        new("scoring", "joins.highMinHeight", false),
+        new("scoring", "deferred.acceptTiming", false),
+        new("thresholds", "completion", false),
+        new("thresholds", "processErrorsHard", false),
+        new("learner", "status.capital.processWindow", false),
+        new("thresholds", "activeWords.newPerSessionMax", false),
+        new("thresholds", "loadAndNew.maxOverdueMeaningCards", false),
+        new("learner", "leitner", false),
+
+        // Ожидаются позже (ключей в файлах V0 ещё нет): не ошибка, но другой файл их определять не вправе.
+        new("scoring", "hyp.localMargin", true),
+        new("scoring", "confidence.lowMargin", true),
+        new("scoring", "deferredDetector", true),
     ];
 }
 
 /// <summary>Запись таблицы владельцев ключей (§3.6).</summary>
-/// <param name="Key">Точечный путь или префикс (ключ и всё под ним).</param>
 /// <param name="File">Имя файла-владельца без расширения.</param>
-/// <param name="PendingInV0">Ключа ещё нет в файле (его добавит задача-потребитель): не ошибка, но другой файл его определять не вправе.</param>
-public sealed record ConfigOwner(string Key, string File, bool PendingInV0);
+/// <param name="Path">Путь внутри файла (ключ или раздел).</param>
+/// <param name="PendingInV0">Ключа ещё нет в файле: сообщение уровня Info.</param>
+internal sealed record ConfigOwner(string File, string Path, bool PendingInV0)
+{
+    /// <summary>Ключ снимка.</summary>
+    public string FullKey => File + "." + Path;
+}

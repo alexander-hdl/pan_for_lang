@@ -2,11 +2,6 @@
   "schema": "pfl.config.thresholds/1",
   "version": "1.0.0",
   // Пороги М §8.5 (v1.1), значения из ARCHITECTURE.md §3.6. Не откалиброваны: «Э» — инженерное стартовое значение, если у пункта нет ссылки на методику.
-  // ВНИМАНИЕ (расхождение §3.6 и V0): блок "process" (startTolerance по уровням L4..L0, direction, strokeCountIsolated) из фрагмента §3.6
-  // сюда НЕ перенесён. В scoring.json (V0, им пользуется оценщик и golden-снимки) уже есть ключи process.direction.reverseCostRatioMax,
-  // process.direction.firstSegmentAngleMaxDeg, process.strokeCount.* (те же числа 0.8, 60, 1, 2) и скалярный process.startTolerance —
-  // дубли нарушили бы правило «один ключ — один файл» (A25). Куда отнести эти числа и как назвать «допуск старта по уровням», решает оркестратор.
-  // Значения из фрагмента §3.6: startTolerance {L4:0.35, L3:0.35, L2:0.35, L1:0.30, L0:0.30}.
   "processErrorsHard": false,   // М FR-7: до подтверждения процессная стоп-ошибка = slow
   "formForCorrect": { "learning": 0.60, "familiar": 0.60, "mastered": 0.70, "stable": 0.75, "sprint": 0.60, "capital": 0.65 },   // М §8.5
   "slowBand": 0.10,   // М §8.5
@@ -18,7 +13,7 @@
     "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95 },
     "pauseStatsMinSamples": 10
   },
-  "ovalClosedGap": 0.10,   // Э
+  "ovalClosedGap": 0.10,   // М §8.5
   "support": { "downAfterCorrectInRow": 3, "upAfterProcessErrorsInRow": 2, "maxDownStepsPerSession": 2,
                "memoryDelaysMs": [1000, 3000, 6000, 10000] },   // М §4.1
   "successWindow": { "size": 20, "easeBelow": 0.70, "hardenAbove": 0.92, "clustersFrom": 0.85 },   // М §8.5

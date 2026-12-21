@@ -6,8 +6,13 @@
   // веса покрытия, правила перемешивания.
   // «До 2 из 5 слов диктанта картинкой» — число лежит в learner.json → vocab.dictationSlots / dictationPictureSlotsMax, здесь не повторяется.
   "taskDurationsSec": { "E37": 30, "E38": 10, "E39": 45, "E40": 30 },   // М §6.1, §14
-  "blockReplacements": {   // М §14.8
-    "block3": { "replace": "E15", "with": "E37" },
-    "block4": { "replacePartOf": "E14", "with": "E38" }
+  "blockReplacements": {   // М §14.8 (таблица «Блок → что меняется»), §6.1
+    "block3": {
+      "copyInE37": { "replaces": "E15" },        // копия в E37 заменяет E15
+      "e38": { "replacesPartOf": "E14" }          // E38 замещает часть E14
+    },
+    "block4": {
+      "e39": { "replaces": "E16", "maxWordsKey": "learner.vocab.dictationPictureSlotsMax" }   // диктант: E39 вместо E16, до N слов; N — по ключу, не дублируется
+    }
   }
 }

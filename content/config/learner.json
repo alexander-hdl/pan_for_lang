@@ -30,7 +30,7 @@
   "vocab": {   // М §14; всё — «Э», если не оговорено
     "newPerWeekMax": 10,                  // §14.8 (до 2 за занятие — thresholds.json → activeWords.newPerSessionMax)
     "newPerSessionInC3": 1,               // §14.8
-    "maxNewPerTheme": 1,                  // #46, D57; категория = themes слова
+    "maxNewPerTheme": 1,                  // #46, D57; М §14.5 п.3: ограничение по категориям слов (themes); имя ключа — вопрос к архитектуре
     "minTasksBetweenE37AndE38": 3,        // §14.3
     "e38Options": [3, 4],                 // E38
     "stage2HintLetters": [1, 2],          // §14.3: первые 1–2 буквы

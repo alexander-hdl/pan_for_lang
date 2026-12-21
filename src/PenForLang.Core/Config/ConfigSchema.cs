@@ -173,10 +173,10 @@ public static class ConfigSchema
         scheduler taskDurationsSec.E38 int
         scheduler taskDurationsSec.E39 int
         scheduler taskDurationsSec.E40 int
-        scheduler blockReplacements.block3.replace str
-        scheduler blockReplacements.block3.with str
-        scheduler blockReplacements.block4.replacePartOf str
-        scheduler blockReplacements.block4.with str
+        scheduler blockReplacements.block3.copyInE37.replaces str
+        scheduler blockReplacements.block3.e38.replacesPartOf str
+        scheduler blockReplacements.block4.e39.replaces str
+        scheduler blockReplacements.block4.e39.maxWordsKey str
         errors codes objs
         experiments conditions objs
         experiments assignments objs

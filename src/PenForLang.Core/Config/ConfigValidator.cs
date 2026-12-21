@@ -44,7 +44,7 @@ public sealed record ConfigValidationReport(
 
 /// <summary>
 /// Проверка каталога <c>content/config</c> (ARCHITECTURE.md §3.6, <c>pfl validate-config</c>): все файлы на месте и известны,
-/// схема, неизвестные ключи и типы (кроме файлов V0, см. <see cref="ConfigSchema.IsLegacy"/>), каждый ключ — ровно в одном файле,
+/// схема, неизвестные ключи и типы (кроме файлов V0, см. <see cref="ConfigSchema.IsLegacy"/>), ключи с владельцем (таблица §3.6) не повторяются в чужих файлах,
 /// владельцы пересекающихся ключей (<see cref="ConfigKeys.Owners"/>), условия эксперимента. Читает только через <see cref="IContentSource"/>.
 /// </summary>
 public static class ConfigValidator
@@ -86,15 +86,14 @@ public static class ConfigValidator
         }
 
         CheckSchemaKeys(leavesByFile, issues);
-        CheckUniqueness(leavesByFile, issues);
         CheckOwners(leavesByFile, issues);
 
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach ((string _, Dictionary<string, string> leaves) in leavesByFile)
+        foreach ((string file, Dictionary<string, string> leaves) in leavesByFile)
         {
             foreach ((string key, string raw) in leaves)
             {
-                merged.TryAdd(key, raw);
+                merged[file + "." + key] = raw;
             }
         }
 
@@ -114,17 +113,11 @@ public static class ConfigValidator
         return new ConfigValidationReport([.. issues], counts, snapshot);
     }
 
-    internal static ConfigValueType? FindSchemaType(string key)
+    /// <summary>Тип ключа снимка (<c>файл.путь</c>) по схеме или <c>null</c>.</summary>
+    internal static ConfigValueType? FindSchemaType(string fullKey)
     {
-        foreach ((string _, string path, ConfigValueType type) in ConfigSchema.Entries)
-        {
-            if (path == key)
-            {
-                return type;
-            }
-        }
-
-        return null;
+        int cut = fullKey.IndexOf('.', StringComparison.Ordinal);
+        return cut <= 0 ? null : ConfigSchema.Find(fullKey[..cut], fullKey[(cut + 1)..]);
     }
 
     internal static bool Matches(JsonElement e, ConfigValueType type) => type switch
@@ -167,13 +160,13 @@ public static class ConfigValidator
                 return null;
             }
 
-            string expected = $"pfl.config.{file}/";
+            string expected = $"pfl.config.{file}/1";
             if (!doc.RootElement.TryGetProperty("schema", out JsonElement schema)
                 || schema.ValueKind != JsonValueKind.String
                 || schema.GetString() is not { } schemaName
-                || !schemaName.StartsWith(expected, StringComparison.Ordinal))
+                || schemaName != expected)
             {
-                Error("schema", $"expected a string starting with '{expected}'");
+                Error("schema", $"expected exactly '{expected}'");
             }
 
             var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -250,59 +243,25 @@ public static class ConfigValidator
         }
     }
 
-    private static void CheckUniqueness(Dictionary<string, Dictionary<string, string>> leavesByFile, List<ConfigIssue> issues)
-    {
-        var filesByKey = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach ((string file, Dictionary<string, string> leaves) in leavesByFile)
-        {
-            foreach (string key in leaves.Keys)
-            {
-                if (!filesByKey.TryGetValue(key, out List<string>? files))
-                {
-                    filesByKey[key] = files = [];
-                }
-
-                files.Add(file);
-            }
-        }
-
-        foreach ((string key, List<string> files) in filesByKey)
-        {
-            if (files.Count > 1)
-            {
-                issues.Add(new(ConfigIssueSeverity.Error, null, key, "defined in more than one file: " + string.Join(", ", files.Order(StringComparer.Ordinal).Select(f => f + ".json")) + " (each key has exactly one owner file, A25)"));
-            }
-
-            // Лист в одном месте и раздел в другом: «a.b» — значение, а «a.b.c» — тоже ключ.
-            for (int cut = key.IndexOf('.', StringComparison.Ordinal); cut > 0; cut = key.IndexOf('.', cut + 1))
-            {
-                if (filesByKey.TryGetValue(key[..cut], out List<string>? parentFiles))
-                {
-                    issues.Add(new(ConfigIssueSeverity.Error, null, key[..cut], $"is a value in {string.Join(", ", parentFiles)} but a section in {string.Join(", ", files)}"));
-                }
-            }
-        }
-    }
-
     private static void CheckOwners(Dictionary<string, Dictionary<string, string>> leavesByFile, List<ConfigIssue> issues)
     {
         foreach (ConfigOwner owner in ConfigKeys.Owners)
         {
             var holders = leavesByFile
-                .Where(kv => kv.Value.Keys.Any(k => k == owner.Key || k.StartsWith(owner.Key + ".", StringComparison.Ordinal)))
+                .Where(kv => kv.Value.Keys.Any(k => k == owner.Path || k.StartsWith(owner.Path + ".", StringComparison.Ordinal)))
                 .Select(kv => kv.Key)
                 .Order(StringComparer.Ordinal)
                 .ToList();
             foreach (string other in holders.Where(h => h != owner.File))
             {
-                issues.Add(new(ConfigIssueSeverity.Error, other, owner.Key, $"the owner of this key is {owner.File}.json"));
+                issues.Add(new(ConfigIssueSeverity.Error, other, owner.Path, $"the owner of this key is {owner.File}.json"));
             }
 
             if (!holders.Contains(owner.File))
             {
                 issues.Add(owner.PendingInV0
-                    ? new(ConfigIssueSeverity.Info, owner.File, owner.Key, "owner key is not defined yet (the consumer task adds it)")
-                    : new(ConfigIssueSeverity.Error, owner.File, owner.Key, "owner key is missing"));
+                    ? new(ConfigIssueSeverity.Info, owner.File, owner.Path, "owner key is not defined yet (the consumer task adds it)")
+                    : new(ConfigIssueSeverity.Error, owner.File, owner.Path, "owner key is missing"));
             }
         }
     }

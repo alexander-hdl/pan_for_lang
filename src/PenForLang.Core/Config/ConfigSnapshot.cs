@@ -11,20 +11,41 @@ namespace PenForLang.Core.Config;
 /// </summary>
 public sealed class ConfigSnapshot
 {
+    private readonly ImmutableSortedDictionary<string, string> _fileHashes;
+
     private ConfigSnapshot(ImmutableSortedDictionary<string, string> values)
     {
         Values = values;
         ConfigHash = ConfigCanonical.Hash(values);
+        _fileHashes = values
+            .GroupBy(kv => FileOf(kv.Key), StringComparer.Ordinal)
+            .ToImmutableSortedDictionary(g => g.Key, g => ConfigCanonical.Hash(g), StringComparer.Ordinal);
     }
 
-    /// <summary>SHA-256 канонического JSON снимка, hex в нижнем регистре.</summary>
+    /// <summary>
+    /// Общий хеш снимка: SHA-256 (hex, нижний регистр) канонического JSON — один объект «ключ → значение», ключи по
+    /// <see cref="StringComparer.Ordinal"/>, без пробелов. Правило чисел: значение записывается <b>как в файле</b>
+    /// (<c>1</c>, <c>1.0</c> и <c>1e0</c> дают разные хеши), массивы сохраняют порядок, вложенные объекты внутри массивов
+    /// сортируют ключи. Порядок ключей в файле, пробелы, комментарии и служебные поля (<c>schema</c>, <c>version</c>, <c>meta</c>) на хеш не влияют.
+    /// </summary>
     public string ConfigHash { get; }
 
-    /// <summary>Значения: ключ (точечный путь) → каноническая запись JSON. Листья: числа, строки, булевы, массивы целиком.</summary>
+    /// <summary>
+    /// Хеш одного файла (<paramref name="file"/> — имя без расширения, например <c>scoring</c>): та же запись, что у
+    /// <see cref="ConfigHash"/>, но только по ключам этого файла. Правка другого файла его не меняет — по нему оценщик и кеш эталонов (§6.6)
+    /// узнают, что <c>scoring.json</c> не менялся. Файл без ключей даёт хеш пустого объекта.
+    /// </summary>
+    public string HashOf(string file)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(file);
+        return _fileHashes.TryGetValue(file, out string? hash) ? hash : ConfigCanonical.Hash([]);
+    }
+
+    /// <summary>Значения: ключ (файл + точечный путь, <c>learner.vocab.newPerWeekMax</c>) → каноническая запись JSON. Листья: числа, строки, булевы, массивы целиком.</summary>
     public ImmutableSortedDictionary<string, string> Values { get; }
 
     /// <summary>Создаёт снимок из готовых значений (ключ → каноническая запись JSON).</summary>
-    /// <exception cref="ArgumentException">Значение — не корректный JSON.</exception>
+    /// <exception cref="ArgumentException">Значение — не корректный JSON, в ключе нет имени файла или значение конфликтует с разделом.</exception>
     public static ConfigSnapshot FromRawValues(IEnumerable<KeyValuePair<string, string>> values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -32,8 +53,21 @@ public sealed class ConfigSnapshot
         foreach ((string key, string raw) in values)
         {
             ArgumentException.ThrowIfNullOrEmpty(key);
+            if (!key.Contains('.', StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Key '{key}' must start with the file name: 'file.path'.", nameof(values));
+            }
+
             using JsonDocument doc = JsonDocument.Parse(raw);
             builder[key] = ConfigCanonical.Write(doc.RootElement);
+        }
+
+        foreach (string key in builder.Keys)
+        {
+            if (builder.Keys.Any(other => other.StartsWith(key + ".", StringComparison.Ordinal)))
+            {
+                throw new ArgumentException($"Key '{key}' is both a value and a section.", nameof(values));
+            }
         }
 
         return new ConfigSnapshot(builder.ToImmutable());
@@ -88,8 +122,8 @@ public sealed class ConfigSnapshot
 
     /// <summary>
     /// Накладывает переопределения слоем поверх снимка (слои 3–5 §3.6, в том числе условия эксперимента): ключ → каноническая
-    /// запись JSON. Если ключ описан в <see cref="ConfigSchema"/>, тип нового значения обязан совпасть; неизвестные ключи добавляются
-    /// как есть. Хеш нового снимка считается заново; исходный снимок не меняется.
+    /// запись JSON. Ключ обязан уже существовать в снимке (опечатка — ошибка; раздел вместо значения — ошибка), тип нового значения
+    /// обязан совпасть с описанным в <see cref="ConfigSchema"/>. Хеши нового снимка считаются заново; исходный снимок не меняется.
     /// </summary>
     /// <exception cref="ConfigException">Значение не JSON, не лист (объект) или другого типа, чем в схеме.</exception>
     public ConfigSnapshot Overlay(IReadOnlyDictionary<string, string> overrides)
@@ -107,6 +141,16 @@ public sealed class ConfigSnapshot
             try
             {
                 using JsonDocument doc = JsonDocument.Parse(raw);
+                if (!Values.ContainsKey(key))
+                {
+                    issues.Add(Values.Keys.Any(k => k.StartsWith(key + ".", StringComparison.Ordinal))
+                        ? $"{key}: is a section, not a value"
+                        : Values.Keys.Any(k => key.StartsWith(k + ".", StringComparison.Ordinal))
+                            ? $"{key}: conflicts with an existing value"
+                            : $"{key}: no such configuration key");
+                    continue;
+                }
+
                 if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
                     issues.Add($"{key}: an override must be a value, not an object");
@@ -137,6 +181,8 @@ public sealed class ConfigSnapshot
         ArgumentNullException.ThrowIfNull(conditions);
         return Overlay(conditions.Overrides);
     }
+
+    private static string FileOf(string key) => key[..key.IndexOf('.', StringComparison.Ordinal)];
 
     internal static ConfigSnapshot Create(ImmutableSortedDictionary<string, string> values) => new(values);
 

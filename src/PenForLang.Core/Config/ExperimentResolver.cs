@@ -14,10 +14,10 @@ namespace PenForLang.Core.Config;
 public sealed class ExperimentResolver
 {
     /// <summary>Ключ снимка: список условий.</summary>
-    public const string ConditionsKey = "conditions";
+    public const string ConditionsKey = "experiments.conditions";
 
     /// <summary>Ключ снимка: список назначений.</summary>
-    public const string AssignmentsKey = "assignments";
+    public const string AssignmentsKey = "experiments.assignments";
 
     private readonly ImmutableArray<Assignment> _assignments;
     private readonly ImmutableDictionary<string, Condition> _conditions;

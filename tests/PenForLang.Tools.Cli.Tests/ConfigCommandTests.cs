@@ -28,7 +28,7 @@ public class ConfigCommandTests
     }
 
     [Fact]
-    public void Validate_config_reports_a_duplicated_key_with_exit_code_1()
+    public void Validate_config_reports_an_owner_key_in_a_foreign_file_with_exit_code_1()
     {
         string root = Path.Combine(Path.GetTempPath(), "pfl-config-" + Guid.NewGuid().ToString("N"));
         try
@@ -41,13 +41,13 @@ public class ConfigCommandTests
             }
 
             string course = Path.Combine(config, "course.json");
-            File.WriteAllText(course, File.ReadAllText(course).Replace("\"nominalWeeks\": 12,", "\"nominalWeeks\": 12, \"slowBand\": 0.1,", StringComparison.Ordinal));
+            File.WriteAllText(course, File.ReadAllText(course).Replace("\"nominalWeeks\": 12,", "\"nominalWeeks\": 12, \"processErrorsHard\": false,", StringComparison.Ordinal));
             var output = new StringWriter();
 
             int exit = PflApp.Run(["validate-config", "--content", root], output, new StringWriter());
 
             Assert.Equal(ConfigCommands.ExitInvalid, exit);
-            Assert.Contains("slowBand", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("the owner of this key is thresholds.json", output.ToString(), StringComparison.Ordinal);
             Assert.Contains("config INVALID", output.ToString(), StringComparison.Ordinal);
         }
         finally
@@ -69,6 +69,35 @@ public class ConfigCommandTests
 
             Assert.Equal(ConfigCommands.ExitUsage, exit);
             Assert.NotEqual(string.Empty, error.ToString());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Validate_config_runs_the_scoring_loader_so_that_OK_means_the_evaluator_loads()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "pfl-config-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string config = Path.Combine(root, "config");
+            Directory.CreateDirectory(config);
+            foreach (string file in Directory.GetFiles(Path.Combine(ContentRoot(), "config"), "*.json"))
+            {
+                File.Copy(file, Path.Combine(config, Path.GetFileName(file)));
+            }
+
+            // Комментарий общий валидатор пропускает, а загрузчик оценщика запрещает.
+            string scoring = Path.Combine(config, "scoring.json");
+            File.WriteAllText(scoring, File.ReadAllText(scoring).Replace("\"version\"", "// comment\n  \"version\"", StringComparison.Ordinal));
+            var output = new StringWriter();
+
+            int exit = PflApp.Run(["validate-config", "--content", root], output, new StringWriter());
+
+            Assert.Equal(ConfigCommands.ExitInvalid, exit);
+            Assert.Contains("ScoringConfigLoader", output.ToString(), StringComparison.Ordinal);
         }
         finally
         {

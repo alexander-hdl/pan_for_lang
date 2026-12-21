@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.Globalization;
 using PenForLang.Core.Config;
+using PenForLang.Evaluation.Config;
 
 namespace PenForLang.Tools.Cli;
 
@@ -43,7 +45,10 @@ public static class ConfigCommands
             return ExitUsage;
         }
 
-        ConfigValidationReport report = ConfigValidator.Validate(new DirectoryContentSource(root));
+        var source = new DirectoryContentSource(root);
+        ConfigValidationReport report = ConfigValidator.Validate(source);
+        ImmutableArray<ConfigIssue> extra = CheckScoringLoads(source);
+        report = report with { Issues = report.Issues.AddRange(extra) };
         foreach ((string file, int count) in report.KeyCounts)
         {
             output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {file + ".json",-22} {count,4} keys"));
@@ -63,5 +68,27 @@ public static class ConfigCommands
 
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"config INVALID: {errors} error(s)"));
         return ExitInvalid;
+    }
+
+    /// <summary>
+    /// Прогоняет строгий загрузчик оценщика (<see cref="ScoringConfigLoader"/>): «config OK» должно значить, что оценщик загрузится
+    /// (общий валидатор допускает комментарии, загрузчик оценщика — нет).
+    /// </summary>
+    private static ImmutableArray<ConfigIssue> CheckScoringLoads(DirectoryContentSource source)
+    {
+        if (!source.Exists(ScoringConfig.DefaultPath))
+        {
+            return [];
+        }
+
+        try
+        {
+            _ = ScoringConfigLoader.Load(source);
+            return [];
+        }
+        catch (ScoringConfigException ex)
+        {
+            return [.. ex.Issues.Select(i => new ConfigIssue(ConfigIssueSeverity.Error, "scoring", null, "ScoringConfigLoader: " + i))];
+        }
     }
 }

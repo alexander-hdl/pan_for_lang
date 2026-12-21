@@ -23,19 +23,19 @@ internal static class ConfigCanonical
     }
 
     /// <summary>
-    /// SHA-256 (hex, нижний регистр) канонического JSON снимка: один объект «точечный путь → значение», пути отсортированы
-    /// по <see cref="StringComparer.Ordinal"/>. Не зависит от порядка ключей, пробелов, комментариев и разбиения по файлам.
+    /// SHA-256 (hex, нижний регистр) канонического JSON: один объект «ключ → значение», ключи отсортированы по
+    /// <see cref="StringComparer.Ordinal"/>. Не зависит от порядка ключей и пробелов в файлах и от комментариев.
     /// </summary>
-    internal static string Hash(IReadOnlyDictionary<string, string> flat)
+    internal static string Hash(IEnumerable<KeyValuePair<string, string>> flat)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
-            foreach (string path in flat.Keys.Order(StringComparer.Ordinal))
+            foreach ((string path, string raw) in flat.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 writer.WritePropertyName(path);
-                writer.WriteRawValue(flat[path], skipInputValidation: true);
+                writer.WriteRawValue(raw, skipInputValidation: true);
             }
 
             writer.WriteEndObject();
