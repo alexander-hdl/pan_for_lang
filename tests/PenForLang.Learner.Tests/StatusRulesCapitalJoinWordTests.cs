@@ -7,7 +7,11 @@ namespace PenForLang.Learner.Tests;
 public sealed class StatusRulesCapitalJoinWordTests
 {
     private static CapitalStatusInput Capital(IReadOnlyList<StatusAttempt> a, MasteryStatus current = MasteryStatus.Locked, bool demo = true, bool copy = true, long? cutoff = null) =>
-        new(current, a, demo, copy, cutoff);
+        new(current, a, demo, copy, true, cutoff, NewHistory(current, a));
+
+    // Вся переданная история новая: обработано всё до первой попытки (null допустим только у нового элемента).
+    private static long? NewHistory(MasteryStatus current, IReadOnlyList<StatusAttempt> a) =>
+        current > MasteryStatus.Learning ? (a.Count > 0 ? a[0].Id : 1) - 1 : null;
 
     private static StatusAttempt Iso(long id, int day, double? form = 0.9, SupportLevel level = SupportLevel.L1, bool? processOk = true) =>
         At(id, day, level, form: form, processOk: processOk, context: LetterContext.Isolated);
@@ -222,7 +226,7 @@ public sealed class StatusRulesCapitalJoinWordTests
     }
 
     private static JoinStatusInput Join(IReadOnlyList<StatusAttempt> a, bool jf9 = false, MasteryStatus current = MasteryStatus.Locked) =>
-        new(current, a, true, true, jf9);
+        new(current, a, true, true, jf9, true, null, NewHistory(current, a));
 
     [Theory]
     [InlineData(5, 3, 2, MasteryStatus.Mastered)]
@@ -259,7 +263,7 @@ public sealed class StatusRulesCapitalJoinWordTests
     [Fact]
     public void Join_Steps_LockedLearningFamiliar()
     {
-        Assert.Equal(MasteryStatus.Locked, Rules().EvaluateJoin(new JoinStatusInput(MasteryStatus.Locked, [], false, false, false)).Status);
+        Assert.Equal(MasteryStatus.Locked, Rules().EvaluateJoin(new JoinStatusInput(MasteryStatus.Locked, [], false, false, false, true)).Status);
         Assert.Equal(MasteryStatus.Learning, Rules().EvaluateJoin(Join([])).Status);
         Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateJoin(Join([At(1, 0, pair: "a-b")])).Status);
     }

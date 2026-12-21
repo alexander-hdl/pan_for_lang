@@ -63,7 +63,10 @@ public enum StopErrorKind
 /// </summary>
 /// <param name="Status">Новый статус.</param>
 /// <param name="Previous">Статус на входе.</param>
-/// <param name="Reason">Причина последнего изменения за вызов; <see cref="StatusReason.Unchanged"/>, если статус не менялся.</param>
+/// <param name="Reason">
+/// Причина итогового изменения: у понижения — причина последнего понижения, у повышения — <see cref="StatusReason.Promoted"/>;
+/// <see cref="StatusReason.Unchanged"/>, если итоговый статус равен входному (даже при понижении и возврате внутри пакета — они в <see cref="Transitions"/>).
+/// </param>
 /// <param name="HistoryCutoffId">
 /// Граница истории: попытки с <see cref="StatusAttempt.Id"/> не больше этого значения не участвуют в повышении
 /// (иначе только что понижённый элемент повысился бы обратно по той же истории). После понижения здесь —
@@ -79,12 +82,33 @@ public sealed record StatusDecision(
     long? LastProcessedAttemptId,
     long? StableSinceAttemptId = null)
 {
+    /// <summary>Все переходы пакета по порядку (попытка, было, стало, причина); пусто, если статус не менялся ни разу.</summary>
+    public IReadOnlyList<StatusTransition> Transitions { get; init; } = [];
+
+    /// <summary>Равенство по значению, включая <see cref="Transitions"/> (список сравнивается поэлементно).</summary>
+    public bool Equals(StatusDecision? other) =>
+        other is not null
+        && Status == other.Status && Previous == other.Previous && Reason == other.Reason
+        && HistoryCutoffId == other.HistoryCutoffId && LastProcessedAttemptId == other.LastProcessedAttemptId
+        && StableSinceAttemptId == other.StableSinceAttemptId
+        && Transitions.SequenceEqual(other.Transitions);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Status, Previous, Reason, HistoryCutoffId, LastProcessedAttemptId, StableSinceAttemptId, Transitions.Count);
+
     /// <summary>Статус ниже входного.</summary>
     public bool Demoted => Status < Previous;
 
     /// <summary>Статус выше входного.</summary>
     public bool Promoted => Status > Previous;
 }
+
+/// <summary>Один переход статуса внутри пакета попыток.</summary>
+/// <param name="AttemptId">Попытка, вызвавшая переход; <see langword="null"/> — переход «закрыта» → «изучается» (демонстрация и копия), попытки нет.</param>
+/// <param name="From">Было.</param>
+/// <param name="To">Стало.</param>
+/// <param name="Reason">Причина перехода.</param>
+public sealed record StatusTransition(long? AttemptId, MasteryStatus From, MasteryStatus To, StatusReason Reason);
 
 /// <summary>Решение по слову: написание (<see cref="Status"/>) и значение (<see cref="MeaningMastered"/>) — отдельные критерии (М §8.2, §14.1).</summary>
 /// <param name="Status">Статус по написанию: Закрыта (слово не активно), Изучается, Освоена.</param>

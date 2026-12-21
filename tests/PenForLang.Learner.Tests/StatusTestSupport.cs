@@ -74,16 +74,33 @@ internal static class StatusTestSupport
         int contexts = 0,
         long? cutoff = null,
         long? lastProcessed = null,
-        long? stableSince = null) =>
-        new(current, attempts, demo, copy, box, contexts, cutoff, lastProcessed, stableSince);
+        long? stableSince = null,
+        bool historyComplete = true)
+    {
+        // Без явных значений вся переданная история — новая: обработано всё до первой попытки; «устойчива» наступила до неё.
+        if (lastProcessed is null && current > MasteryStatus.Learning)
+        {
+            lastProcessed = (attempts.Count > 0 ? attempts[0].Id : 1) - 1;
+        }
+
+        if (stableSince is null && current >= MasteryStatus.Stable)
+        {
+            stableSince = long.MinValue;
+        }
+
+        return new(current, attempts, demo, copy, box, contexts, historyComplete, cutoff, lastProcessed, stableSince);
+    }
 
     /// <summary>Три верных по памяти в 3 днях, один — диктант; форма третьей настраивается.</summary>
     public static List<StatusAttempt> MasteredSet(double? formOfThird = 0.9) =>
         [At(1, 0), At(2, 1, mode: AttemptMode.Dictation), At(3, 2, form: formOfThird)];
 
-    /// <summary>«Освоена» + верный L0 через <paramref name="gapDays"/> дней после предыдущей попытки.</summary>
+    /// <summary>
+    /// «Освоена» + верный L0 через <paramref name="gapDays"/> дней после предыдущей попытки. Окно «устойчива» — 10 учтённых попыток,
+    /// поэтому впереди шесть чистых «медленных» попыток предыстории (Id от −5 до 0, до тройки верных: на «освоена» не влияют).
+    /// </summary>
     public static List<StatusAttempt> StableSet(int gapDays) =>
-        [.. MasteredSet(), At(4, 2 + gapDays, SupportLevel.L0, interval: gapDays)];
+        [.. Enumerable.Range(-5, 6).Select(i => At(i, 0, outcome: AttemptOutcome.Slow)), .. MasteredSet(), At(4, 2 + gapDays, SupportLevel.L0, interval: gapDays)];
 
     /// <summary>Вход в «устойчива» (id 4), затем спринты на L0 в разных занятиях (форма и процесс последнего настраиваются).</summary>
     public static List<StatusAttempt> AutomatedSet(int sprints, double formOfLast, bool processOkOfLast)

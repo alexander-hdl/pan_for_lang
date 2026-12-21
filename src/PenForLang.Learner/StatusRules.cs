@@ -10,8 +10,21 @@ namespace PenForLang.Learner;
 /// <param name="HeadBox">Текущая коробка головной карточки (<c>card_state.box</c>; М §8.3). Читается как есть, на всё пакетное применение.</param>
 /// <param name="DistinctContexts">Сколько разных контекстов (соседи и позиции) буква верно написана (<c>item_state.contexts_json</c>).</param>
 /// <param name="HistoryCutoffId">Граница истории после последнего понижения (<see cref="StatusDecision.HistoryCutoffId"/>, хранится вместе со статусом).</param>
-/// <param name="LastProcessedAttemptId">Последняя уже обработанная попытка (<see cref="StatusDecision.LastProcessedAttemptId"/>); <see langword="null"/> — обрабатывать все переданные.</param>
-/// <param name="StableSinceAttemptId">Попытка, на которой буква стала «устойчива» (<see cref="StatusDecision.StableSinceAttemptId"/>); <see langword="null"/> — не ограничивать спринты.</param>
+/// <param name="HistoryComplete">
+/// Вызывающий подтверждает, что в <paramref name="Attempts"/> переданы все попытки элемента после <paramref name="LastProcessedAttemptId"/>.
+/// Зачем: история — окно последних попыток (М §8.1: хранится 20), и если окно «ушло вперёд» дальше необработанных попыток, правила
+/// не увидят пропущенные попытки (стоп-ошибку, верную попытку) и молча дадут неверный статус; узнать о пропуске по самим данным они не могут,
+/// поэтому при <see langword="false"/> и разрыве в нумерации (самая ранняя переданная попытка имеет <see cref="StatusAttempt.Id"/> больше
+/// <c>LastProcessedAttemptId + 1</c>) вход отклоняется <see cref="ArgumentException"/>.
+/// </param>
+/// <param name="LastProcessedAttemptId">
+/// Последняя уже обработанная попытка (<see cref="StatusDecision.LastProcessedAttemptId"/>). <see langword="null"/> допустим только у нового элемента
+/// (статус «закрыта» или «изучается»): иначе вся история переиграется заново, поэтому при статусе выше «изучается» это <see cref="ArgumentException"/>.
+/// </param>
+/// <param name="StableSinceAttemptId">
+/// Попытка, на которой буква стала «устойчива» (<see cref="StatusDecision.StableSinceAttemptId"/>). <see langword="null"/> допустим только
+/// при статусе ниже «устойчива»; при «устойчива» и выше — <see cref="ArgumentException"/>.
+/// </param>
 public sealed record LetterStatusInput(
     MasteryStatus Current,
     IReadOnlyList<StatusAttempt> Attempts,
@@ -19,6 +32,7 @@ public sealed record LetterStatusInput(
     bool CopyDone,
     int HeadBox,
     int DistinctContexts,
+    bool HistoryComplete,
     long? HistoryCutoffId = null,
     long? LastProcessedAttemptId = null,
     long? StableSinceAttemptId = null);
@@ -28,13 +42,15 @@ public sealed record LetterStatusInput(
 /// <param name="Attempts">Попытки от старых к новым.</param>
 /// <param name="DemoShown">Показана демонстрация.</param>
 /// <param name="CopyDone">Выполнена хотя бы одна копия.</param>
+/// <param name="HistoryComplete">Переданы все попытки после <paramref name="LastProcessedAttemptId"/> (см. <see cref="LetterStatusInput.HistoryComplete"/>).</param>
 /// <param name="HistoryCutoffId">Граница истории после понижения.</param>
-/// <param name="LastProcessedAttemptId">Последняя уже обработанная попытка.</param>
+/// <param name="LastProcessedAttemptId">Последняя уже обработанная попытка; <see langword="null"/> допустим только у нового элемента (статус не выше «изучается»).</param>
 public sealed record CapitalStatusInput(
     MasteryStatus Current,
     IReadOnlyList<StatusAttempt> Attempts,
     bool DemoShown,
     bool CopyDone,
+    bool HistoryComplete,
     long? HistoryCutoffId = null,
     long? LastProcessedAttemptId = null);
 
@@ -44,14 +60,16 @@ public sealed record CapitalStatusInput(
 /// <param name="DemoShown">Показана демонстрация.</param>
 /// <param name="CopyDone">Выполнена хотя бы одна копия.</param>
 /// <param name="IsJf9">Семейство JF9 (пар мало: действуют сниженные числа; вызывающий берёт из идентификатора элемента).</param>
+/// <param name="HistoryComplete">Переданы все попытки после <paramref name="LastProcessedAttemptId"/> (см. <see cref="LetterStatusInput.HistoryComplete"/>).</param>
 /// <param name="HistoryCutoffId">Граница истории после понижения.</param>
-/// <param name="LastProcessedAttemptId">Последняя уже обработанная попытка.</param>
+/// <param name="LastProcessedAttemptId">Последняя уже обработанная попытка; <see langword="null"/> допустим только у нового элемента (статус не выше «изучается»).</param>
 public sealed record JoinStatusInput(
     MasteryStatus Current,
     IReadOnlyList<StatusAttempt> Attempts,
     bool DemoShown,
     bool CopyDone,
     bool IsJf9,
+    bool HistoryComplete,
     long? HistoryCutoffId = null,
     long? LastProcessedAttemptId = null);
 
@@ -73,11 +91,17 @@ public sealed record WordStatusInput(
 /// <b>Пакет попыток.</b> Правила обрабатывают все попытки с <see cref="StatusAttempt.Id"/> больше <c>LastProcessedAttemptId</c> по порядку —
 /// так, как если бы их вызывали после каждой попытки. Каждая попытка даёт не больше одного шага: либо понижение, либо повышение на одну ступень.
 /// Переход «закрыта» → «изучается» (демонстрация и копия) шага не тратит.
+/// Все переходы пакета по порядку возвращает <see cref="StatusDecision.Transitions"/>: понижение внутри пакета, за которым идёт повышение, видно там,
+/// даже если итоговый статус не изменился.
 /// </para>
 /// <para>
 /// <b>Каскад.</b> Если текущий статус не ниже N, критерий ступени N считается выполненным и по окну попыток заново не проверяется;
 /// проверяется только ступень выше текущей и только по попыткам после границы истории. Поэтому повышенный элемент не теряет статус
 /// из-за того, что старые попытки вышли из окна, а понижение само по себе ничего не «пересчитывает».
+/// Исключения: окно «последние N попыток без стоп-ошибок и подстановок» для «устойчива» берёт <b>всю</b> учтённую историю (и до границы),
+/// а не только попытки после неё, и неполное окно (учтённых попыток меньше N) критерий не выполняет; окно процесса заглавной
+/// (<c>status.capital.processWindow</c>) тоже берёт попытки и до границы истории. Поэтому после стоп-ошибки буква остаётся «освоена», пока после ошибки
+/// не наберётся N чистых попыток.
 /// </para>
 /// <para>
 /// <b>Прочее.</b> Попытки с <see cref="Confidence.Low"/> и пробные (<see cref="StatusAttempt.MeasurementOnly"/>) не учитываются ни для повышения,
@@ -88,6 +112,15 @@ public sealed record WordStatusInput(
 /// <b>Коробки.</b> Правила статусов коробок Leitner <b>не трогают</b>: коробка уже изменена <see cref="Leitner"/> по исходу <c>wrong</c>.
 /// Они читают <c>HeadBox</c> для «устойчива». Подъём опоры при понижении (М §8.2) — T1.21, цикл исправления — T1.22:
 /// решение лишь сообщает о понижении через <see cref="StatusDecision.Reason"/>.
+/// </para>
+/// <para>
+/// <b>Две стоп-ошибки подряд.</b> У «устойчивой» буквы стоп-ошибка на L0 понижает до «освоена» и ставит границу истории; вторая стоп-ошибка
+/// в той же сессии, пока буква «освоена», даёт понижение до «знакома» — то есть две стоп-ошибки подряд в одной сессии проводят «устойчивую» букву
+/// до «знакома» за два шага. Решение оркестратора, вопрос методисту открыт (М §8.2 это не оговаривает).
+/// </para>
+/// <para>
+/// <b>Спринт.</b> Спринт с исходом <see cref="AttemptOutcome.Wrong"/> для «автоматизирована» не засчитывается, даже если процесс верен
+/// и стоп-ошибки нет. Решение оркестратора, вопрос методисту открыт.
 /// </para>
 /// </summary>
 public sealed class StatusRules
@@ -112,15 +145,24 @@ public sealed class StatusRules
     /// Понижения: «устойчива»/«автоматизирована» → «освоена» (стоп-ошибка на L0 или ошибка процесса в спринте);
     /// «освоена» → «знакома» (стоп-ошибки подряд в одной сессии).
     /// </summary>
-    /// <exception cref="ArgumentException">Попытки не упорядочены по <see cref="StatusAttempt.Id"/> или статус недостижим для вида.</exception>
+    /// <exception cref="ArgumentException">
+    /// Попытки не упорядочены по <see cref="StatusAttempt.Id"/>; статус недостижим для вида; <c>LastProcessedAttemptId</c> не задан при статусе выше «изучается»;
+    /// <c>StableSinceAttemptId</c> не задан при статусе «устойчива» и выше; в истории есть разрыв, а <see cref="LetterStatusInput.HistoryComplete"/> — <see langword="false"/>.
+    /// </exception>
     public StatusDecision EvaluateLetter(LetterStatusInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (input.Current >= MasteryStatus.Stable && input.StableSinceAttemptId is null)
+        {
+            throw new ArgumentException($"StableSinceAttemptId is required for status {input.Current}.", nameof(input));
+        }
+
         return RunLadder(
             input.Current,
             MasteryStatus.Automated,
             input.Attempts,
             input.LastProcessedAttemptId,
+            input.HistoryComplete,
             input.HistoryCutoffId,
             input.StableSinceAttemptId,
             input.DemoShown && input.CopyDone,
@@ -155,6 +197,7 @@ public sealed class StatusRules
             MasteryStatus.Mastered,
             input.Attempts,
             input.LastProcessedAttemptId,
+            input.HistoryComplete,
             input.HistoryCutoffId,
             null,
             input.DemoShown && input.CopyDone,
@@ -180,6 +223,7 @@ public sealed class StatusRules
             MasteryStatus.Mastered,
             input.Attempts,
             input.LastProcessedAttemptId,
+            input.HistoryComplete,
             input.HistoryCutoffId,
             null,
             input.DemoShown && input.CopyDone,
@@ -232,8 +276,15 @@ public sealed class StatusRules
     private bool StableMet(LadderContext ctx, int headBox, int contexts) =>
         headBox >= _cfg.StableHeadMinBox
         && contexts >= _cfg.StableMinContexts
-        && ctx.Fresh.TakeLast(_cfg.StableCleanLastN).All(a => a.Stop == StopErrorKind.None && !a.CrossAlphabetSubstitution)
+        && CleanWindow(ctx.Counted)
         && ctx.Fresh.Any(a => a.Level == SupportLevel.L0 && FromMemoryCorrect(a) && a.HeadReviewIntervalDays >= _cfg.StableMinIntervalDays);
+
+    // Последние N учтённых попыток (вся история, не только после границы) без стоп-ошибок и подстановок; неполное окно — не выполнено.
+    private bool CleanWindow(List<StatusAttempt> counted)
+    {
+        int n = _cfg.StableCleanLastN;
+        return counted.Count >= n && counted.Skip(counted.Count - n).All(a => a.Stop == StopErrorKind.None && !a.CrossAlphabetSubstitution);
+    }
 
     // Спринты после входа в «устойчива»: подряд идущие занятия, в каждом все спринт-попытки с верным процессом и формой.
     private bool AutomatedMet(LadderContext ctx)
@@ -244,7 +295,7 @@ public sealed class StatusRules
         var sessions = new List<(long Session, bool Ok)>();
         foreach (var a in sprints)
         {
-            bool ok = a.ProcessOk == true && a.Stop == StopErrorKind.None && FormAtLeast(a, _cfg.AutomatedMinForm);
+            bool ok = a.ProcessOk == true && a.Outcome != AttemptOutcome.Wrong && a.Stop == StopErrorKind.None && FormAtLeast(a, _cfg.AutomatedMinForm);
             if (sessions.Count > 0 && sessions[^1].Session == a.Session)
             {
                 sessions[^1] = (a.Session!.Value, sessions[^1].Ok && ok);
@@ -293,6 +344,7 @@ public sealed class StatusRules
         MasteryStatus max,
         IReadOnlyList<StatusAttempt> attempts,
         long? lastProcessed,
+        bool historyComplete,
         long? cutoff,
         long? stableSince,
         bool learningReady,
@@ -304,13 +356,25 @@ public sealed class StatusRules
         }
 
         CheckOrder(attempts);
+        if (lastProcessed is null && start > MasteryStatus.Learning)
+        {
+            throw new ArgumentException($"LastProcessedAttemptId is required for status {start}: null is allowed only for a new element.", nameof(lastProcessed));
+        }
+
+        if (!historyComplete && lastProcessed is { } last && attempts.Count > 0 && attempts[0].Id > last + 1)
+        {
+            throw new ArgumentException(
+                $"History has a gap: the earliest attempt {attempts[0].Id} follows the last processed {last}, but HistoryComplete is false.",
+                nameof(attempts));
+        }
+
         var current = start;
-        var reason = StatusReason.Unchanged;
+        var transitions = new List<StatusTransition>();
         long? processed = lastProcessed;
         if (current == MasteryStatus.Locked && learningReady)
         {
+            transitions.Add(new StatusTransition(null, current, MasteryStatus.Learning, StatusReason.Promoted));
             current = MasteryStatus.Learning;
-            reason = StatusReason.Promoted;
         }
 
         for (int i = 0; i < attempts.Count; i++)
@@ -336,28 +400,31 @@ public sealed class StatusRules
                 {
                     if (k.Level == SupportLevel.L0 && IsDemotingStop(k))
                     {
-                        (current, cutoff, stableSince, reason) = (MasteryStatus.Mastered, k.Id, null, StatusReason.DemotedStopErrorOnL0);
+                        transitions.Add(new StatusTransition(k.Id, current, MasteryStatus.Mastered, StatusReason.DemotedStopErrorOnL0));
+                        (current, cutoff, stableSince) = (MasteryStatus.Mastered, k.Id, null);
                         continue;
                     }
 
                     if (k.Mode == AttemptMode.Sprint && k.ProcessError && _cfg.ProcessErrorsHard)
                     {
-                        (current, cutoff, stableSince, reason) = (MasteryStatus.Mastered, k.Id, null, StatusReason.DemotedProcessErrorInSprint);
+                        transitions.Add(new StatusTransition(k.Id, current, MasteryStatus.Mastered, StatusReason.DemotedProcessErrorInSprint));
+                        (current, cutoff, stableSince) = (MasteryStatus.Mastered, k.Id, null);
                         continue;
                     }
                 }
 
                 if (current == MasteryStatus.Mastered && InARow(counted, _cfg.DemoteStopErrorsInRow))
                 {
-                    (current, cutoff, stableSince, reason) = (MasteryStatus.Familiar, k.Id, null, StatusReason.DemotedStopErrorsInRow);
+                    transitions.Add(new StatusTransition(k.Id, current, MasteryStatus.Familiar, StatusReason.DemotedStopErrorsInRow));
+                    (current, cutoff, stableSince) = (MasteryStatus.Familiar, k.Id, null);
                     continue;
                 }
             }
 
             if (current >= MasteryStatus.Learning && current < max && entered(current + 1, new LadderContext(counted, fresh, stableSince)))
             {
+                transitions.Add(new StatusTransition(k.Id, current, current + 1, StatusReason.Promoted));
                 current++;
-                reason = StatusReason.Promoted;
                 if (current == MasteryStatus.Stable)
                 {
                     stableSince = k.Id;
@@ -365,7 +432,19 @@ public sealed class StatusRules
             }
         }
 
-        return new StatusDecision(current, start, reason, cutoff, processed, stableSince);
+        return new StatusDecision(current, start, NetReason(start, current, transitions), cutoff, processed, stableSince) { Transitions = transitions };
+    }
+
+    // Причина итога — последний переход в сторону итогового изменения; при неизменном статусе — Unchanged (понижение и возврат видны в Transitions).
+    private static StatusReason NetReason(MasteryStatus start, MasteryStatus end, List<StatusTransition> transitions)
+    {
+        if (end == start)
+        {
+            return StatusReason.Unchanged;
+        }
+
+        var last = transitions.LastOrDefault(t => end > start ? t.To > t.From : t.To < t.From);
+        return last?.Reason ?? StatusReason.Unchanged;
     }
 
     // Последние n учтённых попыток — стоп-ошибки, все в одном занятии (попытки без занятия в «подряд» не идут).
