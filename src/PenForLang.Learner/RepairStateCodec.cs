@@ -55,7 +55,7 @@ public static class RepairStateCodec
             w.WriteString("stage", CodeOf(state.Stage));
             w.WriteNumber("cycles", state.Cycles);
             w.WriteStartArray("processErrorSessions");
-            foreach (int s in state.ProcessErrorSessions)
+            foreach (int s in state.ProcessErrorSessions.IsDefault ? [] : state.ProcessErrorSessions)
             {
                 w.WriteNumberValue(s);
             }
@@ -88,7 +88,7 @@ public static class RepairStateCodec
     }
 
     /// <summary>Читает состояние.</summary>
-    /// <exception cref="RepairStateFormatException">Неизвестная версия или код, нет поля, неверный тип.</exception>
+    /// <exception cref="RepairStateFormatException">Неизвестная версия или код, нет поля, неверный тип, отрицательный счётчик.</exception>
     public static RepairState Deserialize(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -123,13 +123,13 @@ public static class RepairStateCodec
             JsonElement attempt = Field(root, "lastAttemptId");
             return new RepairState(
                 stage.Value,
-                Field(root, "cycles").GetInt32(),
+                Counter(root, "cycles"),
                 sessions.ToImmutable(),
                 ReadInt(root, "triggeredInSession"),
                 ReadInt(root, "lastSession"),
                 ReadInt(root, "lastSlotSession"),
-                Field(root, "slotsInCycle").GetInt32(),
-                Field(root, "stageStreak").GetInt32(),
+                Counter(root, "slotsInCycle"),
+                Counter(root, "stageStreak"),
                 Field(root, "pairDone").GetBoolean(),
                 Field(root, "wordDone").GetBoolean(),
                 ReadDate(root, "transferLastDate"),
@@ -146,6 +146,12 @@ public static class RepairStateCodec
 
     private static JsonElement Field(JsonElement root, string name) =>
         root.TryGetProperty(name, out JsonElement e) ? e : throw new KeyNotFoundException($"field '{name}' is missing");
+
+    private static int Counter(JsonElement root, string name)
+    {
+        int value = Field(root, name).GetInt32();
+        return value >= 0 ? value : throw new RepairStateFormatException($"repair_json: field '{name}' must not be negative, got {value}");
+    }
 
     private static int? ReadInt(JsonElement root, string name) =>
         Field(root, name) is { ValueKind: not JsonValueKind.Null } e ? e.GetInt32() : null;

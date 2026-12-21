@@ -12,7 +12,8 @@
                 "askAfterMs": 6000 },   // «Дописал?» — когда пауза дольше askAfterMs и автозавершение невозможно (T1.25)
     "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95,
                 "requireRightOfEnd": false, "askAfterMs": 6000 },   // requireRightOfEnd, askAfterMs: Э — инженерное стартовое значение; askAfterMs как у слова
-    "pauseStatsMinSamples": 10
+    "pauseStatsMinSamples": 10,
+    "pauseStatsWindowSamples": 40   // Э: окно последних отсчётов пауз на вид упражнения (FR-4, PauseLedger; решение оркестратора, вопрос методисту открыт)
   },
   "ovalClosedGap": 0.10,   // М §8.5
   "support": { "downAfterCorrectInRow": 3, "upAfterProcessErrorsInRow": 2, "maxDownStepsPerSession": 2,

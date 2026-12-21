@@ -24,7 +24,7 @@ public static class SupportConfigKeys
     /// <summary>Раздел порогов формы по статусам.</summary>
     public const string FormForCorrectPrefix = "thresholds.formForCorrect";
 
-    /// <summary>Сколько последних отсчётов пауз хранится на вид упражнения (ключ добавляется в <c>thresholds.json</c> при слиянии).</summary>
+    /// <summary>Сколько последних отсчётов пауз хранится на вид упражнения (<c>thresholds.json</c>, схема).</summary>
     public const string PauseStatsWindowSamples = "thresholds.completion.pauseStatsWindowSamples";
 
     /// <summary>Порог паузы внутри слова, мс: более короткие промежутки между штрихами паузами не считаются.</summary>
@@ -67,8 +67,9 @@ public sealed record SupportConfig
         foreach (string status in SupportConfigKeys.FormStatusKeys)
         {
             string key = SupportConfigKeys.FormForCorrectPrefix + "." + status;
+            int before = issues.Count;
             double value = SupportRead.Read(issues, key, () => snapshot.GetDouble(key));
-            if (issues.Count == 0 && !(value > 0 && value <= 1))
+            if (issues.Count == before && !(value > 0 && value <= 1))
             {
                 issues.Add($"{key}: must be in (0, 1]");
             }

@@ -9,14 +9,19 @@ public class RepairCycleMachineTests
     private const int MaxSlots = 6;
     private static readonly DateOnly D0 = new(2026, 3, 10);
 
-    // Ключи slowCorrectInRow и maxSlotsPerCycle в content/config появятся при слиянии; тесты задают их в своём снимке.
     private static ConfigSnapshot Cfg(Action<Dictionary<string, string>>? edit = null)
     {
         var values = RealSnapshot().Values.ToDictionary(p => p.Key, p => p.Value);
-        values[RepairCycleConfig.SlowCorrectInRowKey] = "3";
-        values[RepairCycleConfig.MaxSlotsPerCycleKey] = MaxSlots.ToString(System.Globalization.CultureInfo.InvariantCulture);
         edit?.Invoke(values);
         return ConfigSnapshot.FromRawValues(values);
+    }
+
+    [Fact]
+    public void RepairCycleConfig_ReadsRealSnapshot()
+    {
+        RepairCycleConfig c = RepairCycleConfig.FromSnapshot(RealSnapshot());
+        Assert.Equal(3, c.SlowCorrectInRow);
+        Assert.Equal(MaxSlots, c.MaxSlotsPerCycle);
     }
 
     private static readonly RepairCycleMachine Machine = RepairCycleMachine.FromSnapshot(Cfg());
@@ -151,11 +156,16 @@ public class RepairCycleMachineTests
             return Go(RepairEventKind.RepairSlotOpened);
         }
 
-        // Отказы, не меняющие состояние: устаревшая сессия, повтор, слишком рано.
+        // Отказы, не меняющие состояние: устаревшая сессия, повтор, слишком рано, неверный идентификатор попытки.
+        // Ожидаемая причина берётся из таблицы: безусловный отказ состояния (NotExpectedInState) перекрывает условные.
         public void Probe()
         {
             RepairState before = State;
+            RepairStage stage = State.Stage;
             int ls = State.LastSession ?? 0;
+            RepairRefusal Expect(RepairEventKind kind, RepairRefusal conditional) =>
+                RepairTransitionTable.Get(stage, kind) is { Refusal: { } unconditional } ? unconditional : conditional;
+
             foreach (RepairEventKind kind in new[]
             {
                 RepairEventKind.RepairSlotOpened, RepairEventKind.AwarenessCompleted, RepairEventKind.SlowAttempt,
@@ -163,27 +173,35 @@ public class RepairCycleMachineTests
                 RepairEventKind.SpeedCheck,
             })
             {
-                Assert.False(Send(new RepairEvent(kind, ls - 1, Date, true, long.MaxValue)).Accepted);
-                if (RepairEvent.IsAttempt(kind) && State.LastAttemptId is { } id)
+                Assert.Equal(Expect(kind, RepairRefusal.StaleSession), Send(new RepairEvent(kind, ls - 1, Date, true, long.MaxValue)).Refusal);
+                if (RepairEvent.IsAttempt(kind))
                 {
-                    Assert.False(Send(new RepairEvent(kind, ls, Date, true, id)).Accepted);
+                    if (State.LastAttemptId is { } id)
+                    {
+                        Assert.Equal(Expect(kind, RepairRefusal.DuplicateEvent), Send(new RepairEvent(kind, ls, Date, true, id)).Refusal);
+                    }
+
+                    Assert.Equal(Expect(kind, RepairRefusal.InvalidAttemptId), Send(new RepairEvent(kind, ls, Date, true, 0)).Refusal);
+                    Assert.Equal(Expect(kind, RepairRefusal.InvalidAttemptId), Send(new RepairEvent(kind, ls, Date, true, -5)).Refusal);
                 }
             }
 
             if (State.LastSlotSession is { } slot)
             {
-                Assert.False(Send(RepairEvent.RepairSlotOpened(slot, Date)).Accepted);
+                Assert.Equal(Expect(RepairEventKind.RepairSlotOpened, slot < ls ? RepairRefusal.StaleSession : RepairRefusal.DuplicateEvent), Send(RepairEvent.RepairSlotOpened(slot, Date)).Refusal);
             }
 
             if (State.TriggeredInSession is { } trig)
             {
-                Assert.False(Send(RepairEvent.RepairSlotOpened(trig, Date)).Accepted);
+                RepairRefusal sameSession = trig < ls ? RepairRefusal.StaleSession
+                    : State.LastSlotSession is { } lastSlot && trig <= lastSlot ? RepairRefusal.DuplicateEvent : RepairRefusal.TooEarly;
+                Assert.Equal(Expect(RepairEventKind.RepairSlotOpened, sameSession), Send(RepairEvent.RepairSlotOpened(trig, Date)).Refusal);
             }
 
-            Assert.False(Send(new RepairEvent(RepairEventKind.SpeedCheck, ls, Date.AddDays(-60), true, long.MaxValue)).Accepted);
+            Assert.Equal(Expect(RepairEventKind.SpeedCheck, RepairRefusal.TooEarly), Send(new RepairEvent(RepairEventKind.SpeedCheck, ls, Date.AddDays(-60), true, long.MaxValue)).Refusal);
             if (!State.ParentFlagRaised)
             {
-                Assert.False(Try(RepairEventKind.FlagCleared).Accepted);
+                Assert.Equal(RepairRefusal.NotFlagged, Try(RepairEventKind.FlagCleared).Refusal);
             }
 
             Assert.Equal(before, State);
@@ -375,11 +393,65 @@ public class RepairCycleMachineTests
         Assert.Equal(RepairStage.Triggered, restart.State.Stage);
         Assert.True(restart.State.ParentFlagRaised);
 
+        // R1 п.14: четвёртый провал при поднятом флаге — снова Flagged без второго флага, цикл заново не запускается
         RepairStep fail = w.FailCheck();
-        Assert.Equal(RepairStage.Triggered, fail.State.Stage);
+        Assert.Equal(RepairStage.Flagged, fail.State.Stage);
         Assert.Equal(4, fail.State.Cycles);
-        Assert.DoesNotContain(fail.Actions, a => a.Kind == RepairActionKind.RaiseParentFlag);
+        Assert.Empty(fail.Actions);
         Assert.True(fail.State.ParentFlagRaised);
+        Assert.Empty(fail.State.ProcessErrorSessions);
+
+        // во Flagged ошибки копятся заново: одна сессия цикл не запускает, вторая — запускает
+        w.Next();
+        Assert.Equal(RepairStage.Flagged, w.Go(RepairEventKind.ProcessError).State.Stage);
+        w.Next();
+        Assert.Equal(RepairStage.Triggered, w.Go(RepairEventKind.ProcessError).State.Stage);
+    }
+
+    [Fact]
+    public void ProcessError_in_a_session_not_after_the_end_of_the_previous_cycle_is_stale()
+    {
+        // R1 п.15: повторная доставка старой ошибки не должна запускать ложный цикл
+        var w = new Walker();
+        w.Trigger();
+        RepairStep ok = w.Succeed();
+        Assert.Equal(RepairStage.Idle, ok.State.Stage);
+        int endSession = ok.State.LastSession!.Value;
+        Assert.Equal(RepairRefusal.StaleSession, w.Send(RepairEvent.ProcessError(endSession, w.Date)).Refusal);
+        Assert.Equal(RepairRefusal.StaleSession, w.Send(RepairEvent.ProcessError(endSession - 3, w.Date)).Refusal);
+        Assert.Empty(w.State.ProcessErrorSessions);
+        Assert.True(w.Send(RepairEvent.ProcessError(endSession + 1, w.Date)).Accepted);
+        Assert.Equal([endSession + 1], w.State.ProcessErrorSessions);
+    }
+
+    [Fact]
+    public void ProcessErrors_out_of_order_before_the_first_cycle_are_still_accepted()
+    {
+        var w = new Walker();
+        Assert.True(w.Send(RepairEvent.ProcessError(5, D0)).Accepted);
+        RepairStep second = w.Send(RepairEvent.ProcessError(3, D0));
+        Assert.True(second.Accepted);
+        Assert.Equal(RepairStage.Triggered, second.State.Stage);
+        Assert.Equal(5, second.State.TriggeredInSession);
+    }
+
+    [Theory]
+    [InlineData(RepairEventKind.SlowAttempt, RepairStage.SlowControlled)]
+    [InlineData(RepairEventKind.InterleavedAttempt, RepairStage.Interleaved)]
+    [InlineData(RepairEventKind.TransferPairAttempt, RepairStage.Transfer)]
+    [InlineData(RepairEventKind.TransferWordAttempt, RepairStage.Transfer)]
+    [InlineData(RepairEventKind.SpeedCheck, RepairStage.SpeedCheckDue)]
+    public void Attempt_events_with_a_non_positive_id_are_refused_with_their_own_reason(RepairEventKind kind, RepairStage stage)
+    {
+        var w = new Walker();
+        w.Trigger();
+        w.DriveTo(stage);
+        RepairState before = w.State;
+        Assert.Equal(RepairRefusal.InvalidAttemptId, w.Send(new RepairEvent(kind, w.Session, w.Date, true, 0)).Refusal);
+        Assert.Equal(RepairRefusal.InvalidAttemptId, w.Send(new RepairEvent(kind, w.Session, w.Date, true, -1)).Refusal);
+        Assert.Equal(RepairRefusal.InvalidAttemptId, w.Send(new RepairEvent(kind, w.Session, w.Date)).Refusal);   // без идентификатора вовсе
+        Assert.Equal(before, w.State);
+        Assert.True(w.Send(new RepairEvent(kind, w.Session + 1, w.Date.AddDays(10), true, long.MaxValue - 1)).Accepted);
     }
 
     [Fact]
@@ -1176,5 +1248,25 @@ public class RepairCycleMachineTests
         Assert.Throws<RepairStateFormatException>(() => RepairStateCodec.Deserialize("[]"));
         Assert.Throws<RepairStateFormatException>(() => RepairStateCodec.Deserialize(good.Replace("\"cycles\":0,", string.Empty, StringComparison.Ordinal)));
         Assert.Throws<RepairStateFormatException>(() => RepairStateCodec.Deserialize(good.Replace("\"cycles\":0", "\"cycles\":\"x\"", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("\"cycles\":0", "\"cycles\":-1")]
+    [InlineData("\"slotsInCycle\":0", "\"slotsInCycle\":-2")]
+    [InlineData("\"stageStreak\":0", "\"stageStreak\":-3")]
+    public void Negative_counters_are_a_format_error(string from, string to)
+    {
+        string good = RepairStateCodec.Serialize(RepairState.Initial);
+        var ex = Assert.Throws<RepairStateFormatException>(() => RepairStateCodec.Deserialize(good.Replace(from, to, StringComparison.Ordinal)));
+        Assert.Contains("negative", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Serialize_with_an_uninitialised_session_list_writes_an_empty_list()
+    {
+        RepairState state = RepairState.Initial with { ProcessErrorSessions = default };
+        string json = RepairStateCodec.Serialize(state);
+        Assert.Contains("\"processErrorSessions\":[]", json, StringComparison.Ordinal);
+        Assert.Equal(RepairState.Initial, RepairStateCodec.Deserialize(json));
     }
 }

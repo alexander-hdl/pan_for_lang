@@ -29,10 +29,26 @@ public sealed record PauseSummary(int Samples, TimeSpan? Median)
 }
 
 /// <summary>Числа накопителя пауз из конфигурации.</summary>
-/// <param name="WindowSamples">Сколько последних отсчётов хранится на вид; старые вытесняются.</param>
-/// <param name="MinPauseMs">Порог паузы внутри слова, мс: более короткие промежутки не принимаются.</param>
-public sealed record PauseLedgerConfig(int WindowSamples, int MinPauseMs)
+public sealed record PauseLedgerConfig
 {
+    /// <summary>Создаёт числа накопителя.</summary>
+    /// <param name="windowSamples">Сколько последних отсчётов хранится на вид (не меньше 1); старые вытесняются.</param>
+    /// <param name="minPauseMs">Порог паузы внутри слова, мс (не отрицательный): более короткие промежутки не принимаются.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Окно меньше 1 или порог отрицательный.</exception>
+    public PauseLedgerConfig(int windowSamples, int minPauseMs)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSamples, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(minPauseMs);
+        WindowSamples = windowSamples;
+        MinPauseMs = minPauseMs;
+    }
+
+    /// <summary>Сколько последних отсчётов хранится на вид; старые вытесняются.</summary>
+    public int WindowSamples { get; }
+
+    /// <summary>Порог паузы внутри слова, мс: более короткие промежутки не принимаются.</summary>
+    public int MinPauseMs { get; }
+
     /// <summary>Читает числа из снимка.</summary>
     /// <exception cref="ConfigException">Нет ключа, неверный тип или значение вне диапазона; в сообщении — все проблемы.</exception>
     public static PauseLedgerConfig FromSnapshot(ConfigSnapshot snapshot)
@@ -85,7 +101,10 @@ public sealed class PauseLedger
         return new PauseLedger(config, ImmutableDictionary<PauseKind, ImmutableArray<int>>.Empty);
     }
 
-    /// <summary>Накопитель из сохранённых отсчётов вида (например, из базы); лишние старые отсчёты сверх окна отбрасываются.</summary>
+    /// <summary>
+    /// Накопитель из сохранённых отсчётов вида (например, из базы): сначала отбрасываются отсчёты короче порога паузы внутри слова,
+    /// потом лишние старые сверх окна (иначе короткие вытеснили бы годные).
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Отрицательный отсчёт.</exception>
     public PauseLedger Restore(PauseKind kind, IEnumerable<int> storedSamples)
     {
@@ -96,7 +115,8 @@ public sealed class PauseLedger
             ArgumentOutOfRangeException.ThrowIfNegative(p, nameof(storedSamples));
         }
 
-        return new PauseLedger(_config, _samples.SetItem(kind, Trim(stored)));
+        ImmutableArray<int> accepted = [.. stored.Where(p => p >= _config.MinPauseMs)];
+        return new PauseLedger(_config, _samples.SetItem(kind, Trim(accepted)));
     }
 
     /// <summary>Текущие отсчёты окна вида, от старых к новым (для сохранения).</summary>

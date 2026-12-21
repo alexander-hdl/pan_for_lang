@@ -39,6 +39,11 @@ public sealed class RepairCycleMachine
             return Refuse(state, reason);
         }
 
+        if (RepairEvent.IsAttempt(ev.Kind) && ev.AttemptId <= 0)
+        {
+            return Refuse(state, RepairRefusal.InvalidAttemptId);
+        }
+
         // Повторная доставка попытки: идентификатор не больше последнего обработанного.
         if (RepairEvent.IsAttempt(ev.Kind) && state.LastAttemptId is { } last && ev.AttemptId <= last)
         {
@@ -83,6 +88,13 @@ public sealed class RepairCycleMachine
 
     private RepairStep OnProcessError(RepairState state, RepairEvent ev)
     {
+        // После конца цикла ошибки из этой же или более ранней сессии — повторная доставка старого. До первого цикла (LastSession == null)
+        // ошибки могут прийти не по порядку и принимаются.
+        if (state.LastSession is { } lastSession && ev.SessionNumber <= lastSession)
+        {
+            return Refuse(state, RepairRefusal.StaleSession);
+        }
+
         if (state.ProcessErrorSessions.Contains(ev.SessionNumber))
         {
             return Refuse(state, RepairRefusal.DuplicateEvent);
@@ -205,16 +217,19 @@ public sealed class RepairCycleMachine
         });
     }
 
-    // Безуспешный цикл (провал проверки или лимит слотов): cycles + 1; флаг ровно один раз, на cycles ≥ порога.
+    // Безуспешный цикл (провал проверки или лимит слотов): cycles + 1; на cycles ≥ порога — Flagged, флаг ровно один раз.
     private RepairStep FailCycle(RepairState state, int session)
     {
         int cycles = state.Cycles + 1;
         RepairState cleared = ClearCycleFields(state) with { Cycles = cycles };
-        if (cycles >= _config.FlagAfterCycles && !state.ParentFlagRaised)
+        if (cycles >= _config.FlagAfterCycles)
         {
-            return Accept(
-                cleared with { Stage = RepairStage.Flagged, ParentFlagRaised = true },
-                new RepairAction(RepairActionKind.RaiseParentFlag, Cycles: cycles));
+            // Флаг ровно один раз; при уже поднятом — Flagged без нового флага: ошибки копятся заново, цикл запустит только новый порог сессий.
+            return state.ParentFlagRaised
+                ? Accept(cleared with { Stage = RepairStage.Flagged })
+                : Accept(
+                    cleared with { Stage = RepairStage.Flagged, ParentFlagRaised = true },
+                    new RepairAction(RepairActionKind.RaiseParentFlag, Cycles: cycles));
         }
 
         return Accept(
