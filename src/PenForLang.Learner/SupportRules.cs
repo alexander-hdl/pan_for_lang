@@ -1,23 +1,52 @@
-using System.Collections.Immutable;
 using PenForLang.Core;
 
 namespace PenForLang.Learner;
 
-/// <summary>Состояние опоры элемента (<c>item_state.support_level</c> и <c>memory_delay_step</c>, ARCHITECTURE.md §3.5).</summary>
+/// <summary>
+/// Состояние опоры элемента: <c>item_state.support_level</c>, <c>memory_delay_step</c> и счётчики серий (колонки для них добавляются в схему базы отдельно).
+/// При любом изменении уровня или шага задержки счётчики обнуляются.
+/// </summary>
 /// <param name="Level">Уровень опоры.</param>
 /// <param name="MemoryDelayStep">Шаг задержки «по памяти» на L1 (индекс в <c>memoryDelaysMs</c>); на других уровнях 0.</param>
-public readonly record struct SupportState(SupportLevel Level, int MemoryDelayStep = 0);
+/// <param name="GoodInRow">Верных попыток подряд на текущем уровне (для движения вниз).</param>
+/// <param name="ProcessErrorsInRow">Процессных ошибок подряд на текущем уровне (для движения вверх).</param>
+public readonly record struct SupportState(SupportLevel Level, int MemoryDelayStep = 0, int GoodInRow = 0, int ProcessErrorsInRow = 0);
 
 /// <summary>
-/// Попытка по элементу для правил опоры. В истории передаются попытки <b>с последнего изменения опоры</b> (уровня или шага задержки),
-/// по порядку, последняя — в конце: серии «подряд» считаются с конца.
+/// Одна попытка для правил опоры (М §4.1). Соответствие полям <c>AttemptFacts</c> (T0.9a/T1.19):
+/// <list type="table">
+/// <item><term><c>Level</c></term><description>← <c>AttemptFacts.Level</c>.</description></item>
+/// <item><term><c>ProcessOk</c></term><description>← <c>AttemptFacts.ProcessOk</c>. Какие коды процесса (P1–P6, М §7.3) он покрывает, решает сборщик фактов (вопрос В22); правила опоры этого не уточняют.</description></item>
+/// <item><term><c>Form</c></term><description>в фактах пока нет (появится вместе с <c>EvaluationSummary</c>, T0.9b); сейчас — форма попытки 0..1 от вызывающего.</description></item>
+/// <item><term><c>Substitution</c></term><description>в фактах пока нет: подстановка буквы L1–L2 (М §7.3) из оценки; сейчас — от вызывающего.</description></item>
+/// <item><term><c>MeasurementOnly</c></term><description>← <c>AttemptFacts.MeasurementOnly</c>.</description></item>
+/// <item><term><c>Implicit</c></term><description>← <c>AttemptFacts.Implicit</c>.</description></item>
+/// <item><term><c>LowConfidence</c></term><description>← <c>AttemptFacts.Confidence == Confidence.Low</c> (в том числе исход «U0»).</description></item>
+/// <item><term><c>HintUsed</c></term><description>← <c>AttemptFacts.HintUsed</c>.</description></item>
+/// <item><term><c>GaveUp</c></term><description>← <c>AttemptFacts.GaveUp</c> («Не помню»).</description></item>
+/// </list>
+/// Пробные, неявные, с низкой уверенностью и «Не помню» не идут в серии и не прерывают их. С подсказкой — прерывает серию «верно», но не процессная ошибка.
+/// Попытки на уровне, отличном от текущего, в серии не идут и их не прерывают; подстановка поднимает опору независимо от уровня попытки.
 /// </summary>
-/// <param name="ProcessOk">Процесс письма верен (P1–P6, М §7.3); <c>null</c> — не оценивался, серию прерывает.</param>
-/// <param name="Form">Форма 0..1; <c>null</c> — не оценивалась, серию «верно» прерывает.</param>
-/// <param name="Substitution">Подстановка буквы (L1–L2, М §7.3): возвращает ступень сразу.</param>
-/// <param name="MeasurementOnly">Пробная попытка: опору не меняет (М R11), не учитывается.</param>
-/// <param name="Implicit">Неявное зачисление из слова: попытки по самой карточке на этом уровне нет, не учитывается.</param>
-public sealed record SupportAttempt(bool? ProcessOk, double? Form, bool Substitution = false, bool MeasurementOnly = false, bool Implicit = false);
+/// <param name="Level">Уровень опоры, на котором писали.</param>
+/// <param name="ProcessOk">Процесс письма верен; <c>null</c> — не оценивался (серию «верно» прерывает).</param>
+/// <param name="Form">Форма 0..1; <c>null</c> — не оценивалась (серию «верно» прерывает).</param>
+/// <param name="Substitution">Подстановка буквы (L1–L2): возвращает ступень сразу.</param>
+/// <param name="MeasurementOnly">Пробная попытка (М R11).</param>
+/// <param name="Implicit">Неявное зачисление из слова.</param>
+/// <param name="LowConfidence">Низкая уверенность оценки.</param>
+/// <param name="HintUsed">Использована подсказка.</param>
+/// <param name="GaveUp">Ребёнок нажал «Не помню».</param>
+public sealed record SupportAttempt(
+    SupportLevel Level,
+    bool? ProcessOk,
+    double? Form,
+    bool Substitution = false,
+    bool MeasurementOnly = false,
+    bool Implicit = false,
+    bool LowConfidence = false,
+    bool HintUsed = false,
+    bool GaveUp = false);
 
 /// <summary>Причина решения по опоре.</summary>
 public enum SupportReason
@@ -25,7 +54,10 @@ public enum SupportReason
     /// <summary>Сценарий первого знакомства: правила переходов не действуют (М §4.1, режим 1).</summary>
     NotAdaptive,
 
-    /// <summary>Условий перехода нет.</summary>
+    /// <summary>Попытка не учитывается (пробная, неявная, низкая уверенность, «Не помню» или другой уровень опоры): состояние прежнее.</summary>
+    Ignored,
+
+    /// <summary>Попытка учтена в сериях, перехода нет.</summary>
     NoChange,
 
     /// <summary>Ступень снята: серия верных попыток.</summary>
@@ -43,7 +75,7 @@ public enum SupportReason
     /// <summary>Нужно вниз, но за сессию уже снято допустимое число ступеней.</summary>
     SessionDownLimit,
 
-    /// <summary>Нужно вниз, но это L0 с последним шагом задержки (опоры меньше нет).</summary>
+    /// <summary>Нужно вниз, но это L0 (опоры меньше нет).</summary>
     AtBottom,
 
     /// <summary>Нужно вверх, но это L4 (опоры больше нет).</summary>
@@ -51,12 +83,20 @@ public enum SupportReason
 }
 
 /// <summary>Решение по опоре.</summary>
-/// <param name="State">Новое состояние (равно прежнему, если не менялось).</param>
+/// <param name="State">Новое состояние (уровень, шаг, счётчики серий).</param>
 /// <param name="Reason">Причина.</param>
-public readonly record struct SupportDecision(SupportState State, SupportReason Reason);
+public readonly record struct SupportDecision(SupportState State, SupportReason Reason)
+{
+    /// <summary>
+    /// Решение — шаг вниз для лимита «не больше двух ступеней за сессию» (<c>maxDownStepsPerSession</c>): смена уровня вниз или рост задержки на L1
+    /// (решение по умолчанию: опору убирают медленнее). Вызывающий увеличивает на 1 свой счётчик за сессию.
+    /// </summary>
+    public bool CountsAsStepDown => Reason is SupportReason.StepDown or SupportReason.MemoryDelayRaised;
+}
 
 /// <summary>
 /// Правила опоры (М §4.1, адаптивный режим) и задержки «по памяти» — чистые функции без часов и хранения. Числа — из <see cref="SupportConfig"/>.
+/// Контракт пошаговый: <see cref="Decide"/> получает одну попытку и состояние (с серийными счётчиками), возвращает новое состояние.
 /// </summary>
 public sealed class SupportRules
 {
@@ -69,62 +109,74 @@ public sealed class SupportRules
         _config = config;
     }
 
-    /// <summary>Решение по опоре элемента после очередной попытки.</summary>
-    /// <param name="state">Текущее состояние опоры.</param>
-    /// <param name="history">Попытки с последнего изменения опоры, последняя — в конце.</param>
-    /// <param name="statusKey">Ключ статуса элемента для порога формы (<c>learning</c>, <c>mastered</c> …, <c>thresholds.formForCorrect</c>).</param>
+    /// <summary>Решение по опоре элемента после одной попытки.</summary>
+    /// <param name="state">Текущее состояние. Шаг задержки за пределами списка прижимается к последнему; на уровне, отличном от L1, шаг считается 0.</param>
+    /// <param name="attempt">Попытка.</param>
+    /// <param name="statusKey">
+    /// Ключ статуса элемента для порога формы (ключи <c>thresholds.formForCorrect</c>). Статус <c>automated</c> использует порог <c>stable</c>
+    /// (отдельного порога для него в конфигурации нет). Попытка судится по статусу на момент вызова.
+    /// </param>
     /// <param name="adaptive"><c>false</c> — сценарий первого знакомства: опора не меняется.</param>
-    /// <param name="stepsDownThisSession">Сколько ступеней вниз уже снято у элемента в этой сессии.</param>
-    /// <exception cref="ArgumentException">Неизвестный ключ статуса или шаг задержки вне диапазона.</exception>
-    public SupportDecision Decide(SupportState state, ImmutableArray<SupportAttempt> history, string statusKey, bool adaptive, int stepsDownThisSession)
+    /// <param name="stepsDownThisSession">Сколько шагов вниз (<see cref="SupportDecision.CountsAsStepDown"/>) у элемента уже было в этой сессии.</param>
+    /// <exception cref="ArgumentException">Неизвестный ключ статуса или отрицательный шаг задержки.</exception>
+    public SupportDecision Decide(SupportState state, SupportAttempt attempt, string statusKey, bool adaptive, int stepsDownThisSession)
     {
+        ArgumentNullException.ThrowIfNull(attempt);
         ArgumentNullException.ThrowIfNull(statusKey);
-        if (!_config.FormForCorrect.TryGetValue(statusKey, out double threshold))
+        string formKey = statusKey == "automated" ? "stable" : statusKey;
+        if (!_config.FormForCorrect.TryGetValue(formKey, out double threshold))
         {
             throw new ArgumentException($"Unknown status key '{statusKey}' for the form threshold.", nameof(statusKey));
         }
 
-        if (state.MemoryDelayStep < 0 || state.MemoryDelayStep >= _config.MemoryDelaysMs.Length)
+        if (state.MemoryDelayStep < 0)
         {
-            throw new ArgumentException("Memory delay step is out of range.", nameof(state));
+            throw new ArgumentException("Memory delay step must not be negative.", nameof(state));
         }
 
+        state = Normalize(state);
         if (!adaptive)
         {
             return new SupportDecision(state, SupportReason.NotAdaptive);
         }
 
-        // Пробные и неявные попытки опору не двигают и серий не прерывают.
-        List<SupportAttempt> counted = history.IsDefault
-            ? []
-            : history.Where(a => !a.MeasurementOnly && !a.Implicit).ToList();
-        if (counted.Count == 0)
+        if (attempt.MeasurementOnly || attempt.Implicit || attempt.LowConfidence || attempt.GaveUp)
         {
-            return new SupportDecision(state, SupportReason.NoChange);
+            return new SupportDecision(state, SupportReason.Ignored);
         }
 
-        // Вверх важнее вниз: подстановка или серия процессных ошибок.
-        if (counted[^1].Substitution)
+        // Подстановка поднимает опору независимо от уровня попытки.
+        if (attempt.Substitution)
         {
             return Up(state, SupportReason.StepUpSubstitution);
         }
 
-        if (TrailingCount(counted, a => a.ProcessOk == false) >= _config.UpAfterProcessErrorsInRow)
+        if (attempt.Level != state.Level)
+        {
+            return new SupportDecision(state, SupportReason.Ignored);
+        }
+
+        bool processError = attempt.ProcessOk == false;
+        bool good = attempt.ProcessOk == true && !attempt.HintUsed && attempt.Form >= threshold;
+        state = state with
+        {
+            GoodInRow = good ? state.GoodInRow + 1 : 0,
+            ProcessErrorsInRow = processError ? state.ProcessErrorsInRow + 1 : 0,
+        };
+
+        if (state.ProcessErrorsInRow >= _config.UpAfterProcessErrorsInRow)
         {
             return Up(state, SupportReason.StepUpProcessErrors);
         }
 
-        if (TrailingCount(counted, a => !a.Substitution && a.ProcessOk == true && a.Form >= threshold) >= _config.DownAfterCorrectInRow)
-        {
-            return Down(state, stepsDownThisSession);
-        }
-
-        return new SupportDecision(state, SupportReason.NoChange);
+        return state.GoodInRow >= _config.DownAfterCorrectInRow
+            ? Down(state, stepsDownThisSession)
+            : new SupportDecision(state, SupportReason.NoChange);
     }
 
     /// <summary>
-    /// Задержка «по памяти» перед письмом, мс: на L1 — по шагу из <c>memoryDelaysMs</c>, на L2 («старт», М §4.1: 0–1 с) — первая задержка;
-    /// на остальных уровнях эталон не скрывают после показа — <c>null</c>.
+    /// Задержка «по памяти» перед письмом, мс: на L1 — по шагу из <c>memoryDelaysMs</c>; на L2 («старт», М §4.1: «задержка 0–1 с») — первый шаг списка:
+    /// отдельного числа для L2 в конфигурации нет, а первый шаг (1 с) — верхняя граница этого диапазона; на остальных уровнях эталон не скрывают после показа — <c>null</c>.
     /// </summary>
     /// <param name="level">Уровень опоры.</param>
     /// <param name="step">Шаг задержки; за пределами списка берётся последняя.</param>
@@ -135,14 +187,13 @@ public sealed class SupportRules
         _ => null,
     };
 
+    private SupportState Normalize(SupportState state) => state with
+    {
+        MemoryDelayStep = state.Level == SupportLevel.L1 ? Math.Min(state.MemoryDelayStep, _config.MemoryDelaysMs.Length - 1) : 0,
+    };
+
     private SupportDecision Down(SupportState state, int stepsDownThisSession)
     {
-        // Рост задержки на L1 — не смена уровня, лимит «ступеней вниз за сессию» его не считает.
-        if (state.Level == SupportLevel.L1 && state.MemoryDelayStep < _config.MemoryDelaysMs.Length - 1)
-        {
-            return new SupportDecision(state with { MemoryDelayStep = state.MemoryDelayStep + 1 }, SupportReason.MemoryDelayRaised);
-        }
-
         if (state.Level == SupportLevel.L0)
         {
             return new SupportDecision(state, SupportReason.AtBottom);
@@ -153,6 +204,11 @@ public sealed class SupportRules
             return new SupportDecision(state, SupportReason.SessionDownLimit);
         }
 
+        if (state.Level == SupportLevel.L1 && state.MemoryDelayStep < _config.MemoryDelaysMs.Length - 1)
+        {
+            return new SupportDecision(new SupportState(SupportLevel.L1, state.MemoryDelayStep + 1), SupportReason.MemoryDelayRaised);
+        }
+
         return new SupportDecision(new SupportState(state.Level + 1), SupportReason.StepDown);
     }
 
@@ -160,15 +216,4 @@ public sealed class SupportRules
         state.Level == SupportLevel.L4
             ? new SupportDecision(state, SupportReason.AtTop)
             : new SupportDecision(new SupportState(state.Level - 1), reason);
-
-    private static int TrailingCount(List<SupportAttempt> attempts, Func<SupportAttempt, bool> predicate)
-    {
-        int n = 0;
-        for (int i = attempts.Count - 1; i >= 0 && predicate(attempts[i]); i--)
-        {
-            n++;
-        }
-
-        return n;
-    }
 }

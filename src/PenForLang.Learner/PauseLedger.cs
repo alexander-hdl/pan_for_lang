@@ -18,8 +18,9 @@ public enum PauseKind
 
 /// <summary>
 /// Сводка пауз одного вида. Форма совпадает с <c>PauseStats(Samples, Median)</c> из <c>Lesson</c>: <c>new PauseStats(s.Samples, s.Median)</c>.
+/// Порог «достаточно отсчётов» применяет <c>CompletionPolicy</c>, здесь его нет.
 /// </summary>
-/// <param name="Samples">Число отсчётов.</param>
+/// <param name="Samples">Число отсчётов в окне.</param>
 /// <param name="Median">Медиана; <c>null</c>, если отсчётов нет.</param>
 public sealed record PauseSummary(int Samples, TimeSpan? Median)
 {
@@ -27,75 +28,100 @@ public sealed record PauseSummary(int Samples, TimeSpan? Median)
     public static PauseSummary Empty { get; } = new(0, null);
 }
 
-/// <summary>Минимум отсчётов, при котором медианой пауз можно пользоваться (<c>thresholds.completion.pauseStatsMinSamples</c>).</summary>
-/// <param name="MinSamples">Минимум отсчётов.</param>
-public sealed record PauseStatsConfig(int MinSamples)
+/// <summary>Числа накопителя пауз из конфигурации.</summary>
+/// <param name="WindowSamples">Сколько последних отсчётов хранится на вид; старые вытесняются.</param>
+/// <param name="MinPauseMs">Порог паузы внутри слова, мс: более короткие промежутки не принимаются.</param>
+public sealed record PauseLedgerConfig(int WindowSamples, int MinPauseMs)
 {
-    /// <summary>Читает число из снимка.</summary>
-    /// <exception cref="ConfigException">Нет ключа, неверный тип или значение меньше 1.</exception>
-    public static PauseStatsConfig FromSnapshot(ConfigSnapshot snapshot)
+    /// <summary>Читает числа из снимка.</summary>
+    /// <exception cref="ConfigException">Нет ключа, неверный тип или значение вне диапазона; в сообщении — все проблемы.</exception>
+    public static PauseLedgerConfig FromSnapshot(ConfigSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var issues = new List<string>();
-        int min = SupportRead.Read(issues, SupportConfigKeys.PauseStatsMinSamples, () => snapshot.GetInt(SupportConfigKeys.PauseStatsMinSamples));
-        if (issues.Count == 0 && min < 1)
+        int window = SupportRead.Read(issues, SupportConfigKeys.PauseStatsWindowSamples, () => snapshot.GetInt(SupportConfigKeys.PauseStatsWindowSamples));
+        int min = SupportRead.Read(issues, SupportConfigKeys.PauseInsideWordMs, () => snapshot.GetInt(SupportConfigKeys.PauseInsideWordMs));
+        if (issues.Count == 0)
         {
-            issues.Add($"{SupportConfigKeys.PauseStatsMinSamples}: must be at least 1");
+            if (window < 1)
+            {
+                issues.Add($"{SupportConfigKeys.PauseStatsWindowSamples}: must be at least 1");
+            }
+
+            if (min < 0)
+            {
+                issues.Add($"{SupportConfigKeys.PauseInsideWordMs}: must not be negative");
+            }
         }
 
-        if (issues.Count > 0)
-        {
-            throw new ConfigException(issues);
-        }
-
-        return new PauseStatsConfig(min);
-    }
-
-    /// <summary>Достаточно ли отсчётов, чтобы доверять медиане.</summary>
-    public bool IsReliable(PauseSummary summary)
-    {
-        ArgumentNullException.ThrowIfNull(summary);
-        return summary.Median is not null && summary.Samples >= MinSamples;
+        return issues.Count > 0 ? throw new ConfigException(issues) : new PauseLedgerConfig(window, min);
     }
 }
 
 /// <summary>
 /// Накопитель пауз между штрихами по видам упражнений: неизменяемая структура без часов и хранения (FR-4).
-/// Пауза — длительность между отрывом и следующим касанием пера, мс; что считать паузой «внутри слова», решает вызывающий.
+/// Хранит не больше <see cref="PauseLedgerConfig.WindowSamples"/> последних отсчётов на вид.
 /// </summary>
+/// <remarks>
+/// Вызывающий подаёт только паузы между штрихами внутри попытки и не подаёт завершающее ожидание автозавершения
+/// (время после последнего штриха до «Готово»): иначе порог автозавершения растит сам себя. Паузы короче порога паузы внутри слова
+/// (<c>thresholds.pauseInsideWordMs</c>) отбрасываются.
+/// </remarks>
 public sealed class PauseLedger
 {
+    private readonly PauseLedgerConfig _config;
     private readonly ImmutableDictionary<PauseKind, ImmutableArray<int>> _samples;
 
-    private PauseLedger(ImmutableDictionary<PauseKind, ImmutableArray<int>> samples) => _samples = samples;
+    private PauseLedger(PauseLedgerConfig config, ImmutableDictionary<PauseKind, ImmutableArray<int>> samples)
+    {
+        _config = config;
+        _samples = samples;
+    }
 
     /// <summary>Пустой накопитель.</summary>
-    public static PauseLedger Empty { get; } = new(ImmutableDictionary<PauseKind, ImmutableArray<int>>.Empty);
+    public static PauseLedger Create(PauseLedgerConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new PauseLedger(config, ImmutableDictionary<PauseKind, ImmutableArray<int>>.Empty);
+    }
 
-    /// <summary>Добавляет паузы вида <paramref name="kind"/>; исходный накопитель не меняется.</summary>
+    /// <summary>Накопитель из сохранённых отсчётов вида (например, из базы); лишние старые отсчёты сверх окна отбрасываются.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Отрицательный отсчёт.</exception>
+    public PauseLedger Restore(PauseKind kind, IEnumerable<int> storedSamples)
+    {
+        ArgumentNullException.ThrowIfNull(storedSamples);
+        ImmutableArray<int> stored = [.. storedSamples];
+        foreach (int p in stored)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(p, nameof(storedSamples));
+        }
+
+        return new PauseLedger(_config, _samples.SetItem(kind, Trim(stored)));
+    }
+
+    /// <summary>Текущие отсчёты окна вида, от старых к новым (для сохранения).</summary>
+    public ImmutableArray<int> Samples(PauseKind kind) => _samples.GetValueOrDefault(kind, ImmutableArray<int>.Empty);
+
+    /// <summary>Добавляет паузы вида <paramref name="kind"/> (короче порога — отбрасывает); исходный накопитель не меняется.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Отрицательная пауза.</exception>
     public PauseLedger Add(PauseKind kind, IEnumerable<int> pausesMs)
     {
         ArgumentNullException.ThrowIfNull(pausesMs);
-        ImmutableArray<int> added = [.. pausesMs];
-        foreach (int p in added)
+        ImmutableArray<int> all = [.. pausesMs];
+        foreach (int p in all)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(p, nameof(pausesMs));
         }
 
-        if (added.IsEmpty)
-        {
-            return this;
-        }
-
-        ImmutableArray<int> current = _samples.GetValueOrDefault(kind, ImmutableArray<int>.Empty);
-        return new PauseLedger(_samples.SetItem(kind, current.AddRange(added)));
+        ImmutableArray<int> accepted = [.. all.Where(p => p >= _config.MinPauseMs)];
+        return accepted.IsEmpty ? this : new PauseLedger(_config, _samples.SetItem(kind, Trim(Samples(kind).AddRange(accepted))));
     }
 
     /// <summary>Число отсчётов и медиана вида; чётное число отсчётов — среднее двух средних.</summary>
     public PauseSummary Summary(PauseKind kind)
     {
-        if (!_samples.TryGetValue(kind, out ImmutableArray<int> all) || all.IsEmpty)
+        ImmutableArray<int> all = Samples(kind);
+        if (all.IsEmpty)
         {
             return PauseSummary.Empty;
         }
@@ -105,4 +131,7 @@ public sealed class PauseLedger
         double median = sorted.Length % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + (double)sorted[mid]) / 2;
         return new PauseSummary(sorted.Length, TimeSpan.FromMilliseconds(median));
     }
+
+    private ImmutableArray<int> Trim(ImmutableArray<int> all) =>
+        all.Length <= _config.WindowSamples ? all : all.RemoveRange(0, all.Length - _config.WindowSamples);
 }
