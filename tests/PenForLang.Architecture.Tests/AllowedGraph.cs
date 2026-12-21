@@ -27,9 +27,8 @@ public static class AllowedGraph
             [Prefix + "Lesson"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Learner"], // до T0.9b: без Evaluation.Abstractions
             [Prefix + "Reporting"] = [Prefix + "Core", Prefix + "Learner", Prefix + "Glyphs"],
             [Prefix + "Application"] = [Prefix + "Core", Prefix + "Lesson", Prefix + "Reporting"],
-            // Решение оркестратора, отступление от §2.3 (R4): порты хранения T1.35 ещё не объявлены в Application,
-            // поэтому Infrastructure временно ссылается на Learner напрямую. Уберётся, когда порты переедут в Application.
-            [Prefix + "Infrastructure"] = [Prefix + "Core", Prefix + "Application", Prefix + "Learner"],
+            // Порты хранения лежат в Application (R5); типы Learner Infrastructure получает транзитивно (Application → Lesson → Learner).
+            [Prefix + "Infrastructure"] = [Prefix + "Core", Prefix + "Application"],
             [Prefix + "Evaluation"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"], // v0: без Evaluation.Abstractions
             [Prefix + "Platform.Windows"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Application"],
             [Prefix + "Wpf.Controls"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs"],
@@ -38,7 +37,11 @@ public static class AllowedGraph
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation",
                 Prefix + "Platform.Windows", Prefix + "Wpf.Controls", Prefix + "Infrastructure",
             ],
-            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson"],
+            // Assessment (решение оркестратора): адаптер оценщика к порту IAttemptEvaluator из Application. Application не может
+            // ссылаться на Evaluation (граф R5), поэтому адаптер — отдельная продуктовая сборка; потребители: App.Wpf (позже) и тесты/инструменты.
+            [Prefix + "Assessment"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Application"],
+            // Testing → Application: InMemoryProgressDatabase реализует порты хранения из Application; Testing → Lesson: AutoExerciseHost.
+            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson", Prefix + "Application"],
             [Prefix + "Tools.Cli"] =
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Testing",
@@ -64,6 +67,7 @@ public static class AllowedGraph
         Prefix + "Learner",
         Prefix + "Lesson",
         Prefix + "Reporting",
+        Prefix + "Assessment",
     ];
 
     /// <summary>Проекты с дополнительным запретом SIMD-интринсиков (A19): Evaluation и Core (Core.Geometry).</summary>

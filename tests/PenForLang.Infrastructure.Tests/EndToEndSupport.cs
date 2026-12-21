@@ -1,3 +1,4 @@
+using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Infrastructure.Storage;
 using PenForLang.Learner;
@@ -15,7 +16,7 @@ internal interface IStateAccess
 
     void Put(CardState card);
 
-    long AddAttempt(AttemptRecord attempt);
+    long AddAttempt(StoredAttemptRecord attempt);
 
     IReadOnlyList<StoredAttempt> History(ItemId item);
 
@@ -43,7 +44,7 @@ internal sealed class MemoryState(PauseLedgerConfig pauseConfig, long sessionId)
 
     public void Put(CardState card) => _cards[(card.Item, card.Kind)] = card;
 
-    public long AddAttempt(AttemptRecord attempt)
+    public long AddAttempt(StoredAttemptRecord attempt)
     {
         long id = _attempts.Count + 1;
         _attempts.Add(new StoredAttempt(id, 1, sessionId, default, attempt));
@@ -68,7 +69,7 @@ internal sealed class DbState(IProgressTransaction tx, long profileId, long sess
 
     public void Put(CardState card) => tx.Cards.Save(profileId, card);
 
-    public long AddAttempt(AttemptRecord attempt) => tx.Attempts.Insert(profileId, sessionId, attempt);
+    public long AddAttempt(StoredAttemptRecord attempt) => tx.Attempts.Insert(profileId, sessionId, attempt);
 
     public IReadOnlyList<StoredAttempt> History(ItemId item) => tx.Attempts.History(profileId, item);
 }
@@ -101,7 +102,7 @@ internal sealed class LearningDriver
     {
         ItemProgress progress = state.Item(script.Item) ?? NewProgress(script);
         SupportLevel level = progress.Support.Level;
-        AttemptRecord record = EndToEndSupport.Attempt(script, level);
+        StoredAttemptRecord record = EndToEndSupport.Attempt(script, level);
         long attemptId = state.AddAttempt(record);
 
         // Карточка: строка item_state должна быть до карточки (внешний ключ), поэтому сначала сохраняем элемент.
@@ -143,11 +144,11 @@ internal sealed class LearningDriver
 
 internal static class EndToEndSupport
 {
-    public static AttemptRecord Attempt(Script s, SupportLevel level) => Attempt(s.Item, s.Date, level, 0, s.Outcome, s.ProcessOk, s.Form, s.Mode, s.Hint);
+    public static StoredAttemptRecord Attempt(Script s, SupportLevel level) => Attempt(s.Item, s.Date, level, 0, s.Outcome, s.ProcessOk, s.Form, s.Mode, s.Hint);
 
-    public static AttemptRecord Attempt(ItemId item, DateOnly date, SupportLevel level, int seed) => Attempt(item, date, level, seed, AttemptOutcome.Correct, true, 0.9, AttemptMode.Memory, false);
+    public static StoredAttemptRecord Attempt(ItemId item, DateOnly date, SupportLevel level, int seed) => Attempt(item, date, level, seed, AttemptOutcome.Correct, true, 0.9, AttemptMode.Memory, false);
 
-    private static AttemptRecord Attempt(ItemId item, DateOnly date, SupportLevel level, int seed, AttemptOutcome outcome, bool processOk, double form, AttemptMode mode, bool hint) => new(
+    private static StoredAttemptRecord Attempt(ItemId item, DateOnly date, SupportLevel level, int seed, AttemptOutcome outcome, bool processOk, double form, AttemptMode mode, bool hint) => new(
         new AttemptFacts
         {
             Item = item,

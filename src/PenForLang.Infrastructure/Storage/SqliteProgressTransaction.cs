@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Learner;
 
@@ -14,13 +15,16 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
     private readonly SqliteTransaction _tx;
     private readonly IClock _clock;
     private readonly Action _onClose;
+    private readonly Action? _rollbackProbe;
     private bool _done;
+    private bool _disposed;
 
-    public SqliteProgressTransaction(SqliteConnection connection, IClock clock, Action onClose)
+    public SqliteProgressTransaction(SqliteConnection connection, IClock clock, Action onClose, Action? rollbackProbe = null)
     {
         _connection = connection;
         _clock = clock;
         _onClose = onClose;
+        _rollbackProbe = rollbackProbe;
         _tx = connection.BeginTransaction();
     }
 
@@ -42,16 +46,46 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         _done = true;
     }
 
+    /// <summary>
+    /// Откат без Commit. Не бросает: сбой отката глотается (исходная ошибка вызывающего не маскируется), а колбэк закрытия вызывается всегда —
+    /// иначе база навсегда осталась бы «с открытой транзакцией». Если откат не удался, <see cref="SqliteTransaction.Dispose"/> повторяет его сам.
+    /// </summary>
     public void Dispose()
     {
-        if (!_done)
+        if (_disposed)
         {
-            _tx.Rollback();
-            _done = true;
+            return;   // повторный Dispose не должен «закрыть» чужую, уже открытую следующую транзакцию
         }
 
-        _tx.Dispose();
-        _onClose();
+        _disposed = true;
+        try
+        {
+            if (!_done)
+            {
+                _done = true;
+                _rollbackProbe?.Invoke();
+                _tx.Rollback();
+            }
+        }
+        catch (Exception ex) when (StorageGuard.IsStorageFailure(ex))
+        {
+            // Откат не удался: SQLite откатит транзакцию при закрытии соединения; здесь важно лишь освободить слот.
+        }
+        finally
+        {
+            try
+            {
+                _tx.Dispose();
+            }
+            catch (Exception ex) when (StorageGuard.IsStorageFailure(ex))
+            {
+                // Сбой освобождения глотается по той же причине.
+            }
+            finally
+            {
+                _onClose();
+            }
+        }
     }
 
     // ---- profiles ----
@@ -72,6 +106,15 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
     {
         using SqliteCommand c = Cmd("SELECT id, display_name, avatar_key, teach_style, print_style, pack_id, created_at FROM profiles WHERE id = $id");
         c.Parameters.AddWithValue("$id", profileId);
+        using SqliteDataReader r = c.ExecuteReader();
+        return r.Read()
+            ? new StoredProfile(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), SqlFormat.ParseTime(r.GetString(6)))
+            : null;
+    }
+
+    StoredProfile? IProfileRepository.FirstOrDefault()
+    {
+        using SqliteCommand c = Cmd("SELECT id, display_name, avatar_key, teach_style, print_style, pack_id, created_at FROM profiles ORDER BY id LIMIT 1");
         using SqliteDataReader r = c.ExecuteReader();
         return r.Read()
             ? new StoredProfile(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), SqlFormat.ParseTime(r.GetString(6)))
@@ -107,6 +150,14 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         }
     }
 
+    int ISessionRepository.CountOnDate(long profileId, DateOnly date)
+    {
+        using SqliteCommand c = Cmd("SELECT COUNT(*) FROM sessions WHERE profile_id = $p AND local_date = $d");
+        c.Parameters.AddWithValue("$p", profileId);
+        c.Parameters.AddWithValue("$d", SqlFormat.Date(date));
+        return Convert.ToInt32(c.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     StoredSession? ISessionRepository.Get(long sessionId)
     {
         using SqliteCommand c = Cmd("SELECT id, profile_id, kind, local_date, started_at, ended_at, end_reason FROM sessions WHERE id = $id");
@@ -126,7 +177,7 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         "previous_letter, next_letter, chosen_option, gave_up, mode, stop_error, cross_alphabet_substitution, phrase_start, pair, " +
         "all_graphemes_correct, extra_lifts, head_review_interval_days";
 
-    long IAttemptRepository.Insert(long profileId, long sessionId, AttemptRecord attempt)
+    long IAttemptRepository.Insert(long profileId, long sessionId, StoredAttemptRecord attempt)
     {
         AttemptFacts f = attempt.Facts;
         AttemptStatusExtras x = attempt.Extras;
@@ -180,6 +231,22 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         c.Parameters.AddWithValue("$id", attemptId);
         using SqliteDataReader r = c.ExecuteReader();
         return r.Read() ? ReadAttempt(r) : null;
+    }
+
+    IReadOnlyList<AttemptOutcome> IAttemptRepository.RecentOutcomes(long profileId, int count)
+    {
+        using SqliteCommand c = Cmd("SELECT outcome FROM attempts WHERE profile_id = $p AND measurement_only = 0 AND outcome <> 'na' ORDER BY id DESC LIMIT $n");
+        c.Parameters.AddWithValue("$p", profileId);
+        c.Parameters.AddWithValue("$n", Math.Max(count, 0));
+        using SqliteDataReader r = c.ExecuteReader();
+        var list = new List<AttemptOutcome>();
+        while (r.Read())
+        {
+            list.Add(ParseOutcome(r.GetString(0)));
+        }
+
+        list.Reverse();
+        return list;
     }
 
     IReadOnlyList<StoredAttempt> IAttemptRepository.History(long profileId, ItemId item)
@@ -242,7 +309,7 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
             ExtraLifts = r.GetInt32(32),
             HeadReviewIntervalDays = r.IsDBNull(33) ? null : r.GetInt32(33),
         };
-        return new StoredAttempt(r.GetInt64(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetInt64(2), SqlFormat.ParseTime(r.GetString(3)), new AttemptRecord(facts, extras));
+        return new StoredAttempt(r.GetInt64(0), r.GetInt64(1), r.IsDBNull(2) ? null : r.GetInt64(2), SqlFormat.ParseTime(r.GetString(3)), new StoredAttemptRecord(facts, extras));
     }
 
     private static string OutcomeText(AttemptOutcome outcome) => outcome == AttemptOutcome.NotApplicable ? "na" : SqlFormat.Enum(outcome);
@@ -301,11 +368,11 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         c.Parameters.AddWithValue("$p", profileId);
         c.Parameters.AddWithValue("$i", item.Value);
         using SqliteDataReader r = c.ExecuteReader();
-        if (!r.Read())
-        {
-            return null;
-        }
+        return r.Read() ? ReadItem(r) : null;
+    }
 
+    private static ItemProgress ReadItem(SqliteDataReader r)
+    {
         return new ItemProgress
         {
             Item = new ItemId(r.GetString(0)),
@@ -320,6 +387,20 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
             LastProcessedAttemptId = r.IsDBNull(12) ? null : r.GetInt64(12),
             StableSinceAttemptId = r.IsDBNull(13) ? null : r.GetInt64(13),
         };
+    }
+
+    IReadOnlyList<ItemProgress> IItemStateRepository.All(long profileId)
+    {
+        using SqliteCommand c = Cmd($"SELECT {ItemColumns} FROM item_state WHERE profile_id = $p ORDER BY item_id");
+        c.Parameters.AddWithValue("$p", profileId);
+        using SqliteDataReader r = c.ExecuteReader();
+        var list = new List<ItemProgress>();
+        while (r.Read())
+        {
+            list.Add(ReadItem(r));
+        }
+
+        return list;
     }
 
     void IItemStateRepository.Save(long profileId, ItemProgress p)
@@ -388,6 +469,20 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         using SqliteCommand c = Cmd($"SELECT {CardColumns} FROM card_state WHERE profile_id = $p AND due_on <= $d ORDER BY due_on, item_id, card_kind");
         c.Parameters.AddWithValue("$p", profileId);
         c.Parameters.AddWithValue("$d", SqlFormat.Date(date));
+        using SqliteDataReader r = c.ExecuteReader();
+        var list = new List<CardState>();
+        while (r.Read())
+        {
+            list.Add(ReadCard(r));
+        }
+
+        return list;
+    }
+
+    IReadOnlyList<CardState> ICardRepository.All(long profileId)
+    {
+        using SqliteCommand c = Cmd($"SELECT {CardColumns} FROM card_state WHERE profile_id = $p ORDER BY item_id, card_kind");
+        c.Parameters.AddWithValue("$p", profileId);
         using SqliteDataReader r = c.ExecuteReader();
         var list = new List<CardState>();
         while (r.Read())

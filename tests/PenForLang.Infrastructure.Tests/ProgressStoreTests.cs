@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Core.Config;
 using PenForLang.Infrastructure.Storage;
@@ -154,7 +155,7 @@ public class ProgressStoreTests
         };
         var card = new CardState(A, CardKind.WriteSoundCursive, 4, Support.Day0.AddDays(9), true, 2, AttemptOutcome.Slow, Support.Day0.AddDays(3));
         var experiments = new ExperimentConditions(["E1", "E2"], new Dictionary<string, string> { ["thresholds.slowBand"] = "0.5" }.ToImmutableDictionary());
-        var record = new AttemptRecord(
+        var record = new StoredAttemptRecord(
             new AttemptFacts
             {
                 Item = A,
@@ -321,7 +322,7 @@ public class ProgressStoreTests
         using var db = new TempDb();
         using SqliteProgressDatabase database = Support.Open(db);
         using IProgressTransaction tx = database.Begin();
-        Assert.Throws<InvalidOperationException>(() => database.Begin());
+        Assert.Equal(StorageKeys.TransactionOpen, Assert.Throws<StorageException>(() => database.Begin()).Message);
     }
 
     [Fact]

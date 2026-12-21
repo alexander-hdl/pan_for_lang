@@ -509,13 +509,77 @@ public class AttemptFactsBuilderTests
         Assert.Equal(CardKind.WriteWord, Explicit(Context(code: "E22"), Word(El(CatWord))).Card);
     }
 
+    // --- E39: исход по значению (М §14.4) ---
+
+    private static AttemptEvaluationInput Meaning(double? share, params ElementEvaluation[] components) =>
+        Word(El(CatWord), components) with { Card = CardKind.RecallMeaningWord, CorrectGraphemeShare = share };
+
     [Fact]
-    public void MeaningCard_OutsideGaveUp_IsNotSupportedUntilT144()
+    public void Meaning_WordWrittenRight_IsCorrect_AndAlsoCreditsWriteWordAndLetters()
     {
-        var input = Word(El(CatWord)) with { Card = CardKind.RecallMeaningWord };
-        var ex = Assert.Throws<NotSupportedException>(() => Builder.Build(Context(code: "E39"), input));
-        Assert.Contains("T1.44", ex.Message);
-        Assert.Throws<NotSupportedException>(() => Builder.Build(Context(code: "E39"), input with { Confidence = Confidence.Low }));
+        var facts = Builder.Build(Context(code: "E39"), Meaning(1.0, El(LetterC), El(LetterA)));
+        Assert.Equal([CardKind.RecallMeaningWord, CardKind.WriteWord, CardKind.WriteSoundCursive, CardKind.WriteSoundCursive], facts.Select(f => f.Card));
+        Assert.Equal([false, true, true, true], facts.Select(f => f.Implicit));
+        Assert.All(facts, f => Assert.Equal(AttemptOutcome.Correct, f.Outcome));
+        Assert.All(facts, f => Assert.Equal(AxisOutcome.Ok, f.Selection));
+        Assert.All(facts, f => Assert.Equal(AxisOutcome.Ok, f.Execution));
+        Assert.Equal(CatWord, facts[1].Item);
+    }
+
+    [Theory]
+    [InlineData(0.5, AttemptOutcome.Correct)]   // ровно на пороге learner.vocab.correctGraphemeShare
+    [InlineData(0.51, AttemptOutcome.Correct)]
+    [InlineData(0.49, AttemptOutcome.Wrong)]
+    [InlineData(0.0, AttemptOutcome.Wrong)]
+    public void Meaning_OutcomeFollowsGraphemeShareThreshold(double share, AttemptOutcome expected)
+    {
+        var fact = Builder.Build(Context(code: "E39"), Meaning(share, El(LetterC)))[0];
+        Assert.Equal(CardKind.RecallMeaningWord, fact.Card);
+        Assert.Equal(expected, fact.Outcome);
+    }
+
+    [Fact]
+    public void Meaning_BelowThreshold_IsWrongOnBothAxes_AndSpellingIsNotEvaluated()
+    {
+        var facts = Builder.Build(Context(code: "E39"), Meaning(0.3, El(LetterC), El(LetterA)));
+        var fact = Assert.Single(facts);
+        Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
+        Assert.Equal(AxisOutcome.Failed, fact.Selection);
+        Assert.Equal(AxisOutcome.Failed, fact.Execution);
+        Assert.False(fact.Implicit);
+    }
+
+    [Fact]
+    public void Meaning_SlowOrHinted_IsSlow_NotWrong()
+    {
+        Assert.Equal(AttemptOutcome.Slow, Builder.Build(Context(code: "E39"), Meaning(1.0) with { LatencyMs = 60_000 })[0].Outcome);
+        Assert.Equal(AttemptOutcome.Slow, Builder.Build(Context(code: "E39"), Meaning(1.0) with { HintUsed = true })[0].Outcome);
+    }
+
+    [Fact]
+    public void Meaning_SpellingErrorsLowerOnlyTheImplicitFacts_WhenMeaningIsRight()
+    {
+        var facts = Builder.Build(Context(code: "E39"), Word(El(CatWord, ExecStop), El(LetterC)) with { Card = CardKind.RecallMeaningWord, CorrectGraphemeShare = 0.8 });
+        Assert.Equal(AttemptOutcome.Correct, facts[0].Outcome);
+        Assert.Equal(CardKind.WriteWord, facts[1].Card);
+        Assert.Equal(AttemptOutcome.Wrong, facts[1].Outcome);
+    }
+
+    [Fact]
+    public void Meaning_WithoutShare_IsRejected_ButGaveUpAndUnrecognizedNeedNone()
+    {
+        Assert.Throws<ArgumentException>(() => Builder.Build(Context(code: "E39"), Meaning(null)));
+        Assert.Throws<ArgumentException>(() => Builder.Build(Context(code: "E39"), Meaning(1.5)));
+        Assert.Single(Builder.Build(Context(code: "E39"), Meaning(null) with { GaveUp = true }));
+        Assert.Equal(Confidence.Low, Builder.Build(Context(code: "E39"), Meaning(null) with { Confidence = Confidence.Low })[0].Confidence);
+    }
+
+    [Fact]
+    public void Meaning_ThresholdComesFromConfig()
+    {
+        var strict = WithConfig("learner.vocab.correctGraphemeShare", "0.8");
+        Assert.Equal(AttemptOutcome.Wrong, strict.Build(Context(code: "E39"), Meaning(0.7))[0].Outcome);
+        Assert.Equal(AttemptOutcome.Correct, strict.Build(Context(code: "E39"), Meaning(0.8))[0].Outcome);
     }
 
     // --- Свёртка повторов ---

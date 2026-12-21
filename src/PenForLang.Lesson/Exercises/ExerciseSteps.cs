@@ -27,6 +27,9 @@ public sealed class ExerciseSteps
         _delay = delay;
     }
 
+    /// <summary>Текущее время по <see cref="IClock"/>.</summary>
+    public DateTimeOffset Now => _clock.UtcNow;
+
     /// <summary>Ожидание (пауза «по памяти»).</summary>
     public Task WaitAsync(TimeSpan duration, CancellationToken ct) => _delay.DelayAsync(duration, ct);
 
@@ -148,11 +151,67 @@ public sealed class ExerciseSteps
             Level = task.Level,
             StartedAt = startedAt,
             Facts = assessment.Facts,
+            Extras = assessment.Extras,
             Feedback = assessment.Feedback,
+            FactsFailed = assessment.FactsFailed,
             ShowAgainUsed = showAgainUsed,
             Restarts = ink.Restarts,
             Completion = ink.Completion,
         };
+    }
+
+    /// <summary>Вид политики завершения для вида цели: буква и заглавная — буква, пара и слово — слово, фраза — фраза.</summary>
+    /// <exception cref="ArgumentException">Для вида цели письма нет.</exception>
+    public static CompletionKind CompletionKindOf(ItemKind kind) => kind switch
+    {
+        ItemKind.Letter or ItemKind.Capital => CompletionKind.Letter,
+        ItemKind.Pair or ItemKind.Word => CompletionKind.Word,
+        ItemKind.Phrase => CompletionKind.Phrase,
+        _ => throw new ArgumentException($"Item kind {kind} has no writing completion policy.", nameof(kind)),
+    };
+
+    /// <summary>
+    /// Серия попыток письма одной и той же спецификации: от <c>range.Min</c> до <c>range.Max</c> попыток, остановка по
+    /// <see cref="PolicySaysStop"/>. Попытки добавляются в <paramref name="attempts"/> (чтобы их видел обработчик отмены сценария).
+    /// </summary>
+    /// <returns><c>false</c>, если серия прервана (попытка <see cref="InkCompletion.Cancelled"/>); иначе <c>true</c>.</returns>
+    public async Task<bool> WriteSeriesAsync(
+        TaskSpec task, ExerciseContext ctx, IExerciseHost host, AttemptRange range, InkCaptureSpec spec, AttemptEvaluationMode mode,
+        List<AttemptRecord> attempts, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        ArgumentNullException.ThrowIfNull(attempts);
+        for (int i = 0; i < range.Max && !PolicySaysStop(attempts, range.Min, ctx); i++)
+        {
+            AttemptRecord attempt = await WriteEvaluateFeedbackAsync(task, ctx, host, spec, mode, i + 1, ct).ConfigureAwait(false);
+            attempts.Add(attempt);
+            if (attempt.Completion == InkCompletion.Cancelled)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Выполняет тело сценария; отмена урока превращается в итог с <see cref="ExerciseEndReason.Interrupted"/>
+    /// (с уже сделанными попытками), прочие исключения — ошибки и пробрасываются.
+    /// </summary>
+    public async Task<ExerciseResult> GuardedAsync(
+        TaskSpec task, List<AttemptRecord> attempts, Func<Task<ExerciseResult>> body, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(attempts);
+        ArgumentNullException.ThrowIfNull(body);
+        try
+        {
+            return await body().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return Result(task, attempts, end: ExerciseEndReason.Interrupted);
+        }
     }
 
     /// <summary>Итог упражнения: все попытки, причина окончания, просьбы к планировщику.</summary>

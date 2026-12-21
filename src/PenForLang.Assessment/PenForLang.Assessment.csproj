@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsDomainProject>true</IsDomainProject>
+    <Description>Адаптер оценщика к порту занятия: находки оценщика → факты, стоповость по каталогу ошибок, неявные факты букв и соединений.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PenForLang.Core\PenForLang.Core.csproj" />
+    <ProjectReference Include="..\PenForLang.Ink\PenForLang.Ink.csproj" />
+    <ProjectReference Include="..\PenForLang.Glyphs\PenForLang.Glyphs.csproj" />
+    <ProjectReference Include="..\PenForLang.Evaluation\PenForLang.Evaluation.csproj" />
+    <ProjectReference Include="..\PenForLang.Application\PenForLang.Application.csproj" />
+  </ItemGroup>
+
+</Project>

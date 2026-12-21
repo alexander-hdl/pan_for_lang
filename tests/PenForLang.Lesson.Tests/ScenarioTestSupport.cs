@@ -9,7 +9,7 @@ namespace PenForLang.Lesson.Tests;
 
 internal static class ScenarioTestSupport
 {
-    public static readonly IReadOnlySet<string> Catalog = new HashSet<string> { "E01", "E02", "E04", "E14a" };
+    public static readonly IReadOnlySet<string> Catalog = new HashSet<string> { "E01", "E02", "E03", "E04", "E07", "E14", "E14a", "E15", "E16", "E21", "E37", "E39" };
 
     public static TaskSpec Task(string code, ItemRef target, SupportLevel level = SupportLevel.L3) => new()
     {
@@ -24,7 +24,7 @@ internal static class ScenarioTestSupport
         Origin = TaskOrigin.Plan,
     };
 
-    public static ExerciseContext Context(IAttemptEvaluationSeam? evaluation = null, string? paramsJson = null)
+    public static ExerciseContext Context(IAttemptEvaluationSeam? evaluation = null, string? paramsJson = null, CurriculumView? curriculum = null)
     {
         ExerciseParams p = paramsJson is null
             ? ExerciseParams.Empty
@@ -36,7 +36,7 @@ internal static class ScenarioTestSupport
             SessionInk = new SessionInkMemory(),
             Hints = new HintHistory(),
             Pauses = PauseStats.Empty,
-            Curriculum = new CurriculumView(),
+            Curriculum = curriculum ?? new CurriculumView(),
             Completion = CompletionPolicyTests.Config,
             Evaluation = evaluation ?? new ScriptedEvaluationSeam([]),
         };

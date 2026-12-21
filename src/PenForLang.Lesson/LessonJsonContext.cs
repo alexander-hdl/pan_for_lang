@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using PenForLang.Core;
 using PenForLang.Lesson.Exercises;
 using PenForLang.Lesson.Feedback;
+using PenForLang.Lesson.Session;
 
 namespace PenForLang.Lesson;
 
@@ -28,4 +29,6 @@ namespace PenForLang.Lesson;
 [JsonSerializable(typeof(LiveCue))]
 [JsonSerializable(typeof(CompletionPolicy))]
 [JsonSerializable(typeof(ExerciseResult))]
+[JsonSerializable(typeof(SessionPlan))]
+[JsonSerializable(typeof(PlanNote))]
 public sealed partial class LessonJsonContext : JsonSerializerContext;

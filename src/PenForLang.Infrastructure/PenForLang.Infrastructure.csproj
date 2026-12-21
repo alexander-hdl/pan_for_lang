@@ -7,8 +7,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PenForLang.Application\PenForLang.Application.csproj" />
-    <!-- Отступление от §2.3, решение оркестратора: см. AllowedGraph.cs. -->
-    <ProjectReference Include="..\PenForLang.Learner\PenForLang.Learner.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 

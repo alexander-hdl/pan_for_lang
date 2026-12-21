@@ -37,6 +37,12 @@ public sealed record AttemptFactsBuilderConfig
     /// <summary>Порог латентности слова, мс.</summary>
     public required int LatencyWordMs { get; init; }
 
+    /// <summary>Оси, которые зачисляет E39 карточке значения (<c>implicitCredit.meaningRecall.axes</c>).</summary>
+    public required CreditedAxes MeaningAxes { get; init; }
+
+    /// <summary>Доля верных графем слова, с которой E39 даёт «верно» по значению (<c>vocab.correctGraphemeShare</c>, М §14.4).</summary>
+    public required double CorrectGraphemeShare { get; init; }
+
     /// <summary>Читает числа из снимка.</summary>
     /// <exception cref="ConfigException">Нет ключа, неверный тип или значение, которое код не умеет; в сообщении — все проблемы сразу.</exception>
     public static AttemptFactsBuilderConfig FromSnapshot(ConfigSnapshot snapshot)
@@ -47,6 +53,9 @@ public sealed record AttemptFactsBuilderConfig
         bool hard = Read(issues, ConfigKeys.ProcessErrorsHard, () => snapshot.GetBool(ConfigKeys.ProcessErrorsHard));
         CreditedAxes dictation = ReadAxes(snapshot, issues, Credit + "dictationAxes");
         CreditedAxes copy = ReadAxes(snapshot, issues, Credit + "copyAxes");
+        CreditedAxes meaning = ReadAxes(snapshot, issues, Credit + "meaningRecall.axes");
+        double graphemeShare = Read(issues, "learner.vocab.correctGraphemeShare", () => snapshot.GetDouble("learner.vocab.correctGraphemeShare"));
+        Require(issues, Credit + "meaningRecall.alsoCredits", () => snapshot.GetString(Credit + "meaningRecall.alsoCredits"), "write:word");
 
         // Эти три правила применяет Leitner.Apply и не умеет иначе: другое значение в файле — ошибка, а не тихое расхождение.
         Require(issues, Credit + "onlyIfDue", () => snapshot.GetBool(Credit + "onlyIfDue"), true);
@@ -71,6 +80,11 @@ public sealed record AttemptFactsBuilderConfig
                 issues.Add("thresholds.formForCorrect / slowBand: thresholds must be in 0..1 and slowBand must not be negative");
             }
 
+            if (graphemeShare is <= 0 or > 1)
+            {
+                issues.Add("learner.vocab.correctGraphemeShare: the share must be in (0, 1]");
+            }
+
             if (letterMs <= 0 || wordMs <= 0)
             {
                 issues.Add("thresholds.latencyMs: thresholds must be positive");
@@ -87,6 +101,8 @@ public sealed record AttemptFactsBuilderConfig
             ProcessErrorsHard = hard,
             DictationAxes = dictation,
             CopyAxes = copy,
+            MeaningAxes = meaning,
+            CorrectGraphemeShare = graphemeShare,
             FormForCorrect = [.. forms],
             SlowBand = slowBand,
             LatencyLetterMs = letterMs,

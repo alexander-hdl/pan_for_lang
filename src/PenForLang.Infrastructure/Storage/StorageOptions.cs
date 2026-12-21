@@ -3,9 +3,11 @@ using PenForLang.Core.Config;
 namespace PenForLang.Infrastructure.Storage;
 
 /// <summary>Настройки хранилища из <c>content/config/storage.json</c> (ключи <c>storage.*</c>).</summary>
-internal sealed record StorageOptions
+public sealed record StorageOptions
 {
+    /// <summary>Ключ конфигурации: ожидание занятой базы, мс.</summary>
     public const string BusyTimeoutKey = "storage.busyTimeoutMs";
+    /// <summary>Ключ конфигурации: число хранимых копий.</summary>
     public const string BackupsKeepKey = "storage.backupsKeep";
 
     /// <summary>Сколько миллисекунд ждать освобождения занятой базы (<c>PRAGMA busy_timeout</c>), не меньше 0.</summary>

@@ -74,8 +74,14 @@ public sealed record AttemptRecord
     /// <summary>Факты по элементам.</summary>
     public IReadOnlyList<AttemptFacts> Facts { get; init; } = [];
 
+    /// <summary>Добавки к фактам для правил статусов, параллельно <see cref="Facts"/> (по индексу); пусто — нет.</summary>
+    public IReadOnlyList<AttemptStatusExtras> Extras { get; init; } = [];
+
     /// <summary>Показанная обратная связь.</summary>
     public FeedbackPlan? Feedback { get; init; }
+
+    /// <summary>Оценка не получена из-за сбоя построения фактов (а не «не распознано», U0): сервис отличает это от попытки без фактов.</summary>
+    public bool FactsFailed { get; init; }
 
     /// <summary>Подсказка использована.</summary>
     public bool HintUsed { get; init; }
@@ -88,6 +94,15 @@ public sealed record AttemptRecord
 
     /// <summary>Как завершена попытка письма (в том числе <see cref="InkCompletion.GiveUp"/>); <c>null</c>, если письма не было.</summary>
     public InkCompletion? Completion { get; init; }
+
+    /// <summary>Выбранный вариант (исходный индекс) в заданиях с выбором (E14); <c>null</c> — выбора не было. Факты по нему строит сервис.</summary>
+    public int? ChosenIndex { get; init; }
+
+    /// <summary>Верен ли выбор; <c>null</c> — выбора не было.</summary>
+    public bool? ChoiceCorrect { get; init; }
+
+    /// <summary>Латентность выбора, мс (журнал; METHODOLOGY.md D51); <c>null</c> — выбора не было.</summary>
+    public int? ChoiceLatencyMs { get; init; }
 }
 
 /// <summary>Результат упражнения: попытки, причина окончания и просьбы к планировщику.</summary>

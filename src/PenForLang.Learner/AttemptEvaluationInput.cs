@@ -97,7 +97,7 @@ public sealed record AttemptEvaluationInput
 
     /// <summary>
     /// Вид явной карточки задания: называет вызывающий (сценарий знает, какую карточку упражнение зачитывает). Бывает и не головной
-    /// (E09, E38); сборщик её не подменяет. <see cref="CardKind.RecallMeaningWord"/> до T1.44 поддержан только для «Не помню».
+    /// (E09, E38); сборщик её не подменяет. <see cref="CardKind.RecallMeaningWord"/> (E39) требует <see cref="CorrectGraphemeShare"/> либо «Не помню».
     /// </summary>
     public required CardKind Card { get; init; }
 
@@ -117,6 +117,13 @@ public sealed record AttemptEvaluationInput
 
     /// <summary>Использована подсказка (или «Покажи ещё раз», М §8.3).</summary>
     public bool HintUsed { get; init; }
+
+    /// <summary>
+    /// Доля верных графем целевого слова, 0..1 (М §14.4). Обязательна для карточки <see cref="CardKind.RecallMeaningWord"/> без «Не помню»:
+    /// по ней строится исход значения (порог — <c>learner.vocab.correctGraphemeShare</c>). Для остальных карточек не читается.
+    /// Графемой шлюз считает букву слова; верна та, у которой нет находок оси выбора.
+    /// </summary>
+    public double? CorrectGraphemeShare { get; init; }
 
     /// <summary>«Не помню» (<c>InkCompletion.GiveUp</c>, E39).</summary>
     public bool GaveUp { get; init; }

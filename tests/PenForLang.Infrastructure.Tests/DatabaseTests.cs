@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
+using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Core.Config;
 using PenForLang.Infrastructure.Storage;
+using PenForLang.Learner;
 using PenForLang.Testing;
 
 namespace PenForLang.Infrastructure.Tests;
@@ -35,7 +37,7 @@ public class DatabaseTests
         using SqliteProgressDatabase database = Support.Open(db);
         using IProgressTransaction tx = database.Begin();
         // Внешний ключ действует: занятие несуществующего ученика не пишется.
-        Assert.Throws<SqliteException>(() => tx.Sessions.Start(999, new NewSession("regular", Support.Day0, "none", "h", 0, "{}")));
+        Assert.IsType<SqliteException>(Assert.Throws<StorageException>(() => tx.Sessions.Start(999, new NewSession("regular", Support.Day0, "none", "h", 0, "{}"))).InnerException);
     }
 
     [Fact]
@@ -209,8 +211,8 @@ public class DatabaseTests
         using SqliteProgressDatabase database = Support.Open(db);
         using IProgressTransaction tx = database.Begin();
         long profile = Support.NewProfile(tx);
-        AttemptRecord attempt = EndToEndSupport.Attempt(new ItemId("letter/zaner-bloser/a"), Support.Day0, PenForLang.Core.SupportLevel.L2, 0);
-        Assert.Throws<SqliteException>(() => tx.Attempts.Insert(profile, 12345, attempt));
+        StoredAttemptRecord attempt = EndToEndSupport.Attempt(new ItemId("letter/zaner-bloser/a"), Support.Day0, PenForLang.Core.SupportLevel.L2, 0);
+        Assert.IsType<SqliteException>(Assert.Throws<StorageException>(() => tx.Attempts.Insert(profile, 12345, attempt)).InnerException);
         Assert.Equal(0, tx.Attempts.Count(profile));
     }
 
@@ -222,7 +224,7 @@ public class DatabaseTests
         using IProgressTransaction tx = database.Begin();
         long profile = Support.NewProfile(tx);
         var card = PenForLang.Learner.CardState.New(new ItemId("letter/zaner-bloser/a"), PenForLang.Learner.CardKind.WriteSoundCursive, Support.Day0);
-        Assert.Throws<SqliteException>(() => tx.Cards.Save(profile, card));
+        Assert.IsType<SqliteException>(Assert.Throws<StorageException>(() => tx.Cards.Save(profile, card)).InnerException);
     }
 
     [Fact]
