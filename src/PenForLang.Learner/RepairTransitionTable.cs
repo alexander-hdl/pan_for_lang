@@ -9,7 +9,7 @@ namespace PenForLang.Learner;
 /// </summary>
 /// <param name="Targets">Возможные состояния после принятого события; пусто у безусловного отказа.</param>
 /// <param name="Refusal">Причина безусловного отказа; <see langword="null"/>, если событие принимается.</param>
-/// <param name="ConditionalRefusals">Отказы, зависящие от данных события (слишком рано, повтор сессии).</param>
+/// <param name="ConditionalRefusals">Отказы, зависящие от данных события или состояния (слишком рано, повтор, устаревшая сессия).</param>
 public sealed record RepairRule(ImmutableArray<RepairStage> Targets, RepairRefusal? Refusal, ImmutableArray<RepairRefusal> ConditionalRefusals)
 {
     /// <summary>Событие всегда отклоняется.</summary>
@@ -18,7 +18,7 @@ public sealed record RepairRule(ImmutableArray<RepairStage> Targets, RepairRefus
 
 /// <summary>
 /// Явная таблица переходов цикла исправления (ARCHITECTURE.md §4.7). Определена для каждой пары
-/// «состояние × событие»: <see cref="Get"/> не бросает исключений, полноту проверяет тест.
+/// «состояние × событие»: <see cref="Get"/> не бросает исключений, полноту и достижимость проверяют тесты.
 /// </summary>
 public static class RepairTransitionTable
 {
@@ -30,8 +30,6 @@ public static class RepairTransitionTable
     private static ImmutableDictionary<(RepairStage, RepairEventKind), RepairRule> Build()
     {
         var map = new Dictionary<(RepairStage, RepairEventKind), RepairRule>();
-
-        // По умолчанию — отказ «не ждали»; ниже перечислены принимаемые пары и особые отказы.
         foreach (RepairStage stage in Enum.GetValues<RepairStage>())
         {
             foreach (RepairEventKind kind in Enum.GetValues<RepairEventKind>())
@@ -43,50 +41,74 @@ public static class RepairTransitionTable
         void Accept(RepairStage stage, RepairEventKind kind, RepairStage[] targets, params RepairRefusal[] conditional) =>
             map[(stage, kind)] = new RepairRule([.. targets], null, [.. conditional]);
 
-        // Idle: запуск цикла (§4.7: Idle → Triggered).
-        Accept(RepairStage.Idle, RepairEventKind.ProcessError, [RepairStage.Idle, RepairStage.Triggered], RepairRefusal.DuplicateEvent);
-        Accept(RepairStage.Idle, RepairEventKind.ProcessCorrect, [RepairStage.Idle]);
-        Accept(RepairStage.Idle, RepairEventKind.PrintHabitFlagged, [RepairStage.Triggered]);
+        RepairStage[] working =
+        [
+            RepairStage.Awareness, RepairStage.SlowControlled, RepairStage.Interleaved, RepairStage.Transfer,
+        ];
+        RepairStage[] inCycle = [RepairStage.Triggered, .. working, RepairStage.SpeedCheckDue];
+
+        // Без цикла (Idle и Flagged): копим сессии с ошибкой процесса, запускаем цикл (§4.7: Idle → Triggered).
+        foreach (RepairStage stage in new[] { RepairStage.Idle, RepairStage.Flagged })
+        {
+            Accept(stage, RepairEventKind.ProcessError, [stage, RepairStage.Triggered], RepairRefusal.DuplicateEvent);
+            Accept(stage, RepairEventKind.PrintHabitFlagged, [RepairStage.Triggered], RepairRefusal.PrintHabitAlreadyUsed);
+        }
 
         // Цикл уже идёт: повторный запуск не нужен.
-        foreach (RepairStage stage in new[]
-        {
-            RepairStage.Triggered, RepairStage.Awareness, RepairStage.SlowControlled,
-            RepairStage.Interleaved, RepairStage.Transfer, RepairStage.SpeedCheckDue,
-        })
+        foreach (RepairStage stage in inCycle)
         {
             map[(stage, RepairEventKind.ProcessError)] = Refuse(RepairRefusal.AlreadyInCycle);
             map[(stage, RepairEventKind.PrintHabitFlagged)] = Refuse(RepairRefusal.AlreadyInCycle);
         }
 
-        // Флаг поставлен: ждём родителя.
-        foreach (RepairEventKind kind in new[] { RepairEventKind.ProcessError, RepairEventKind.PrintHabitFlagged })
+        // ProcessCorrect ничего не меняет нигде.
+        foreach (RepairStage stage in Enum.GetValues<RepairStage>())
         {
-            map[(RepairStage.Flagged, kind)] = Refuse(RepairRefusal.AwaitingParent);
+            Accept(stage, RepairEventKind.ProcessCorrect, [stage]);
         }
 
-        Accept(RepairStage.Triggered, RepairEventKind.RepairSlotOpened, [RepairStage.Awareness], RepairRefusal.TooEarly);
-        Accept(RepairStage.Awareness, RepairEventKind.AwarenessCompleted, [RepairStage.SlowControlled]);
-        Accept(RepairStage.SlowControlled, RepairEventKind.SlowAttempt, [RepairStage.SlowControlled, RepairStage.Interleaved]);
-        Accept(RepairStage.Interleaved, RepairEventKind.InterleavedAttempt, [RepairStage.Interleaved, RepairStage.Transfer]);
-        Accept(RepairStage.Transfer, RepairEventKind.TransferPairAttempt, [RepairStage.Transfer, RepairStage.SpeedCheckDue]);
-        Accept(RepairStage.Transfer, RepairEventKind.TransferWordAttempt, [RepairStage.Transfer, RepairStage.SpeedCheckDue]);
+        // Слот: Triggered → Awareness; в рабочих состояниях — остаёмся или цикл засчитан безуспешным (лимит слотов).
+        Accept(
+            RepairStage.Triggered,
+            RepairEventKind.RepairSlotOpened,
+            [RepairStage.Awareness],
+            RepairRefusal.TooEarly,
+            RepairRefusal.DuplicateEvent,
+            RepairRefusal.StaleSession);
+        foreach (RepairStage stage in working)
+        {
+            Accept(
+                stage,
+                RepairEventKind.RepairSlotOpened,
+                [stage, RepairStage.Triggered, RepairStage.Flagged],
+                RepairRefusal.DuplicateEvent,
+                RepairRefusal.StaleSession);
+        }
+
+        Accept(RepairStage.Awareness, RepairEventKind.AwarenessCompleted, [RepairStage.SlowControlled], RepairRefusal.StaleSession);
+        Accept(RepairStage.SlowControlled, RepairEventKind.SlowAttempt, [RepairStage.SlowControlled, RepairStage.Interleaved], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+        Accept(RepairStage.Interleaved, RepairEventKind.InterleavedAttempt, [RepairStage.Interleaved, RepairStage.Transfer], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+        foreach (RepairEventKind kind in new[] { RepairEventKind.TransferPairAttempt, RepairEventKind.TransferWordAttempt })
+        {
+            Accept(RepairStage.Transfer, kind, [RepairStage.Transfer, RepairStage.SpeedCheckDue], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+        }
+
         Accept(
             RepairStage.SpeedCheckDue,
             RepairEventKind.SpeedCheck,
             [RepairStage.Idle, RepairStage.Triggered, RepairStage.Flagged],
-            RepairRefusal.TooEarly);
-        Accept(RepairStage.Flagged, RepairEventKind.FlagCleared, [RepairStage.Idle]);
+            RepairRefusal.TooEarly,
+            RepairRefusal.DuplicateEvent,
+            RepairRefusal.StaleSession);
 
-        // Снимать флаг, которого нет, нельзя.
-        foreach (RepairStage stage in Enum.GetValues<RepairStage>())
+        // Снятие флага: из Flagged — в Idle; в цикле — состояние то же, признак снят; в Idle снимать нечего.
+        Accept(RepairStage.Flagged, RepairEventKind.FlagCleared, [RepairStage.Idle]);
+        foreach (RepairStage stage in inCycle)
         {
-            if (stage != RepairStage.Flagged)
-            {
-                map[(stage, RepairEventKind.FlagCleared)] = Refuse(RepairRefusal.NotFlagged);
-            }
+            Accept(stage, RepairEventKind.FlagCleared, [stage], RepairRefusal.NotFlagged);
         }
 
+        map[(RepairStage.Idle, RepairEventKind.FlagCleared)] = Refuse(RepairRefusal.NotFlagged);
         return map.ToImmutableDictionary();
     }
 

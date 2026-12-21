@@ -21,13 +21,16 @@ public sealed record RepairCycleConfig
     public const string FlagAfterCyclesKey = Prefix + ".flagAfterCycles";
 
     /// <summary>
-    /// Ключ (необязательный): сколько верных подряд в медленном исполнении открывают «вперемешку».
-    /// В документах (§4.7: «3 верных подряд») числа в конфигурации нет; пока ключа нет, действует <see cref="DefaultSlowCorrectInRow"/>.
+    /// Ключ: сколько верных подряд в медленном исполнении открывают «вперемешку» (§4.7: «3 верных подряд»).
+    /// Обязательный; в <c>learner.json</c> и схему его добавляет оркестратор при слиянии.
     /// </summary>
     public const string SlowCorrectInRowKey = Prefix + ".slowCorrectInRow";
 
-    /// <summary>Значение «верных подряд» из §4.7, пока ключа <see cref="SlowCorrectInRowKey"/> нет в конфигурации.</summary>
-    public const int DefaultSlowCorrectInRow = 3;
+    /// <summary>
+    /// Ключ: наибольшее число слотов исправления в одном цикле. Обязательный; в <c>learner.json</c> и схему его добавляет оркестратор.
+    /// Решение оркестратора, вопрос методисту открыт: без лимита цикл застревает на этапах без проверки скоростью.
+    /// </summary>
+    public const string MaxSlotsPerCycleKey = Prefix + ".maxSlotsPerCycle";
 
     /// <summary>Число сессий с процессной ошибкой при верной форме, запускающее цикл.</summary>
     public required int TriggerSessions { get; init; }
@@ -41,31 +44,30 @@ public sealed record RepairCycleConfig
     /// <summary>Верных подряд в медленном исполнении.</summary>
     public required int SlowCorrectInRow { get; init; }
 
+    /// <summary>Наибольшее число слотов исправления в цикле; следующий слот засчитывает цикл безуспешным.</summary>
+    public required int MaxSlotsPerCycle { get; init; }
+
     /// <summary>Читает числа из снимка.</summary>
     /// <exception cref="ConfigException">Нет ключа, значение другого типа или не положительное; в сообщении — все проблемы.</exception>
     public static RepairCycleConfig FromSnapshot(ConfigSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var issues = new List<string>();
-        int trigger = ReadPositive(snapshot, issues, TriggerSessionsKey, required: true, fallback: 0);
-        int days = ReadPositive(snapshot, issues, SpeedCheckDaysKey, required: true, fallback: 0);
-        int flag = ReadPositive(snapshot, issues, FlagAfterCyclesKey, required: true, fallback: 0);
-        int slow = ReadPositive(snapshot, issues, SlowCorrectInRowKey, required: false, fallback: DefaultSlowCorrectInRow);
+        int trigger = ReadPositive(snapshot, issues, TriggerSessionsKey);
+        int days = ReadPositive(snapshot, issues, SpeedCheckDaysKey);
+        int flag = ReadPositive(snapshot, issues, FlagAfterCyclesKey);
+        int slow = ReadPositive(snapshot, issues, SlowCorrectInRowKey);
+        int maxSlots = ReadPositive(snapshot, issues, MaxSlotsPerCycleKey);
         if (issues.Count > 0)
         {
             throw new ConfigException(issues);
         }
 
-        return new RepairCycleConfig { TriggerSessions = trigger, SpeedCheckAfterDays = days, FlagAfterCycles = flag, SlowCorrectInRow = slow };
+        return new RepairCycleConfig { TriggerSessions = trigger, SpeedCheckAfterDays = days, FlagAfterCycles = flag, SlowCorrectInRow = slow, MaxSlotsPerCycle = maxSlots };
     }
 
-    private static int ReadPositive(ConfigSnapshot snapshot, List<string> issues, string key, bool required, int fallback)
+    private static int ReadPositive(ConfigSnapshot snapshot, List<string> issues, string key)
     {
-        if (!required && !snapshot.Contains(key))
-        {
-            return fallback;
-        }
-
         try
         {
             int value = snapshot.GetInt(key);
