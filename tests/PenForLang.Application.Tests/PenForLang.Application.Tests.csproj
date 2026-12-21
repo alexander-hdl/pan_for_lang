@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PenForLang.Application\PenForLang.Application.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Reporting\PenForLang.Reporting.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,6 +8,7 @@ using PenForLang.Glyphs;
 using PenForLang.Ink;
 using PenForLang.Platform.Windows;
 using static PenForLang.App.Wpf.Tests.LessonTestSupport;
+using SupportLevel = PenForLang.App.Wpf.Lesson.SupportLevel; // T0.9a: в Core появился одноимённый SupportLevel
 
 namespace PenForLang.App.Wpf.Tests;
 

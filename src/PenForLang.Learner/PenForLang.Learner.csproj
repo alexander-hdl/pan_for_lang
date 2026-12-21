@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsDomainProject>true</IsDomainProject>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Модель знаний: нейтральные контракты AttemptContext и AttemptFacts (T0.9a). Evaluation.Abstractions появится в T0.9b.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PenForLang.Core\PenForLang.Core.csproj" />
+    <ProjectReference Include="..\PenForLang.Curriculum\PenForLang.Curriculum.csproj" />
+  </ItemGroup>
+
+</Project>

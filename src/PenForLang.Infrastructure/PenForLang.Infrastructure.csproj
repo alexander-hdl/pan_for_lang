@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>SQLite, файловый источник контента, PDF (заготовка T0.9a; реализации — T1.x).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PenForLang.Application\PenForLang.Application.csproj" />
+  </ItemGroup>
+
+</Project>

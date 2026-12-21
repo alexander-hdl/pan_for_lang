@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Прикладные сценарии и порты: аудио, PDF, диспетчер UI (T0.9a).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PenForLang.Core\PenForLang.Core.csproj" />
+    <ProjectReference Include="..\PenForLang.Lesson\PenForLang.Lesson.csproj" />
+    <ProjectReference Include="..\PenForLang.Reporting\PenForLang.Reporting.csproj" />
+  </ItemGroup>
+
+</Project>
