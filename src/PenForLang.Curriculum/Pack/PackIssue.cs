@@ -46,6 +46,9 @@ public sealed record PackLoadOptions
     /// <summary>Путь манифеста аудио относительно корня контента.</summary>
     public string AudioManifestPath { get; init; } = "audio/manifest.json";
 
+    /// <summary>Путь каталога кодов упражнений относительно корня контента (§5.5: <c>content/exercises/catalog.json</c>).</summary>
+    public string ExerciseCatalogPath { get; init; } = "exercises/catalog.json";
+
     /// <summary>
     /// Коды упражнений, для которых есть сценарии (реестр появится в T1.25). <c>null</c> — сверка «каталог ↔ сценарии» пропускается,
     /// проверяется только сам каталог.
@@ -58,7 +61,9 @@ internal sealed class IssueList
 {
     private readonly List<PackIssue> _items = [];
 
-    public bool HasErrors => _items.Any(i => i.Severity == PackIssueSeverity.Error);
+    public bool HasErrors => ErrorCount > 0;
+
+    public int ErrorCount => _items.Count(i => i.Severity == PackIssueSeverity.Error);
 
     public void Error(string file, string path, string code, string message) =>
         _items.Add(new PackIssue(PackIssueSeverity.Error, code, file, path, message));

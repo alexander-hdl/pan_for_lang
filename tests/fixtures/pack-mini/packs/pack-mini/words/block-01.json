@@ -22,7 +22,7 @@
       ],
       "block": "B1",
       "translation": {
-        "ru": "у"
+        "ru": "у, в"
       },
       "themes": [
         "misc"
@@ -42,7 +42,9 @@
         }
       ],
       "mnemonic": null,
-      "minimalPairs": [],
+      "minimalPairs": [
+        "it"
+      ],
       "dictation": true
     },
     {
@@ -86,12 +88,14 @@
         }
       ],
       "mnemonic": null,
-      "minimalPairs": [],
+      "minimalPairs": [
+        "at"
+      ],
       "dictation": true
     },
     {
-      "id": "is",
-      "text": "is",
+      "id": "in",
+      "text": "in",
       "graphemes": [
         {
           "g": "i",
@@ -101,16 +105,16 @@
           "ph": "ɪ"
         },
         {
-          "g": "s",
+          "g": "n",
           "at": [
             1
           ],
-          "ph": "s"
+          "ph": "n"
         }
       ],
       "block": "B1",
       "translation": {
-        "ru": "есть"
+        "ru": "в"
       },
       "themes": [
         "misc"
@@ -118,15 +122,15 @@
       "heart": false,
       "complexity": "VC",
       "audio": [
-        "word/is#v1"
+        "word/in#v1"
       ],
       "images": [
-        "media/words/is.svg"
+        "media/words/in.svg"
       ],
       "examples": [
         {
-          "en": "Say \"is\".",
-          "audio": "phrase/is-1#v1"
+          "en": "Say \"in\".",
+          "audio": "phrase/in-1#v1"
         }
       ],
       "mnemonic": null,
@@ -134,8 +138,8 @@
       "dictation": true
     },
     {
-      "id": "as",
-      "text": "as",
+      "id": "an",
+      "text": "an",
       "graphemes": [
         {
           "g": "a",
@@ -145,16 +149,16 @@
           "ph": "æ"
         },
         {
-          "g": "s",
+          "g": "n",
           "at": [
             1
           ],
-          "ph": "s"
+          "ph": "n"
         }
       ],
       "block": "B1",
       "translation": {
-        "ru": "как"
+        "ru": "артикль"
       },
       "themes": [
         "misc"
@@ -162,15 +166,15 @@
       "heart": false,
       "complexity": "VC",
       "audio": [
-        "word/as#v1"
+        "word/an#v1"
       ],
       "images": [
-        "media/words/as.svg"
+        "media/words/an.svg"
       ],
       "examples": [
         {
-          "en": "Say \"as\".",
-          "audio": "phrase/as-1#v1"
+          "en": "Say \"an\".",
+          "audio": "phrase/an-1#v1"
         }
       ],
       "mnemonic": null,
@@ -178,34 +182,34 @@
       "dictation": true
     },
     {
-      "id": "sat",
-      "text": "sat",
+      "id": "tin",
+      "text": "tin",
       "graphemes": [
-        {
-          "g": "s",
-          "at": [
-            0
-          ],
-          "ph": "s"
-        },
-        {
-          "g": "a",
-          "at": [
-            1
-          ],
-          "ph": "æ"
-        },
         {
           "g": "t",
           "at": [
-            2
+            0
           ],
           "ph": "t"
+        },
+        {
+          "g": "i",
+          "at": [
+            1
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
         }
       ],
       "block": "B1",
       "translation": {
-        "ru": "сидел"
+        "ru": "жестяная банка"
       },
       "themes": [
         "misc"
@@ -213,15 +217,15 @@
       "heart": false,
       "complexity": "CVC",
       "audio": [
-        "word/sat#v1"
+        "word/tin#v1"
       ],
       "images": [
-        "media/words/sat.svg"
+        "media/words/tin.svg"
       ],
       "examples": [
         {
-          "en": "Say \"sat\".",
-          "audio": "phrase/sat-1#v1"
+          "en": "Say \"tin\".",
+          "audio": "phrase/tin-1#v1"
         }
       ],
       "mnemonic": null,
@@ -280,161 +284,8 @@
       "dictation": true
     },
     {
-      "id": "tip",
-      "text": "tip",
-      "graphemes": [
-        {
-          "g": "t",
-          "at": [
-            0
-          ],
-          "ph": "t"
-        },
-        {
-          "g": "i",
-          "at": [
-            1
-          ],
-          "ph": "ɪ"
-        },
-        {
-          "g": "p",
-          "at": [
-            2
-          ],
-          "ph": "p"
-        }
-      ],
-      "block": "B1",
-      "translation": {
-        "ru": "кончик"
-      },
-      "themes": [
-        "misc"
-      ],
-      "heart": false,
-      "complexity": "CVC",
-      "audio": [
-        "word/tip#v1"
-      ],
-      "images": [
-        "media/words/tip.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"tip\".",
-          "audio": "phrase/tip-1#v1"
-        }
-      ],
-      "mnemonic": null,
-      "minimalPairs": [],
-      "dictation": true
-    },
-    {
-      "id": "pat",
-      "text": "pat",
-      "graphemes": [
-        {
-          "g": "p",
-          "at": [
-            0
-          ],
-          "ph": "p"
-        },
-        {
-          "g": "a",
-          "at": [
-            1
-          ],
-          "ph": "æ"
-        },
-        {
-          "g": "t",
-          "at": [
-            2
-          ],
-          "ph": "t"
-        }
-      ],
-      "block": "B1",
-      "translation": {
-        "ru": "хлопать"
-      },
-      "themes": [
-        "misc"
-      ],
-      "heart": false,
-      "complexity": "CVC",
-      "audio": [
-        "word/pat#v1"
-      ],
-      "images": [
-        "media/words/pat.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"pat\".",
-          "audio": "phrase/pat-1#v1"
-        }
-      ],
-      "mnemonic": null,
-      "minimalPairs": [],
-      "dictation": true
-    },
-    {
-      "id": "tap",
-      "text": "tap",
-      "graphemes": [
-        {
-          "g": "t",
-          "at": [
-            0
-          ],
-          "ph": "t"
-        },
-        {
-          "g": "a",
-          "at": [
-            1
-          ],
-          "ph": "æ"
-        },
-        {
-          "g": "p",
-          "at": [
-            2
-          ],
-          "ph": "p"
-        }
-      ],
-      "block": "B1",
-      "translation": {
-        "ru": "кран"
-      },
-      "themes": [
-        "misc"
-      ],
-      "heart": false,
-      "complexity": "CVC",
-      "audio": [
-        "word/tap#v1"
-      ],
-      "images": [
-        "media/words/tap.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"tap\".",
-          "audio": "phrase/tap-1#v1"
-        }
-      ],
-      "mnemonic": null,
-      "minimalPairs": [],
-      "dictation": true
-    },
-    {
-      "id": "sip",
-      "text": "sip",
+      "id": "sad",
+      "text": "sad",
       "graphemes": [
         {
           "g": "s",
@@ -444,23 +295,23 @@
           "ph": "s"
         },
         {
-          "g": "i",
+          "g": "a",
           "at": [
             1
           ],
-          "ph": "ɪ"
+          "ph": "æ"
         },
         {
-          "g": "p",
+          "g": "d",
           "at": [
             2
           ],
-          "ph": "p"
+          "ph": "d"
         }
       ],
       "block": "B1",
       "translation": {
-        "ru": "глоток"
+        "ru": "грустный"
       },
       "themes": [
         "misc"
@@ -468,15 +319,182 @@
       "heart": false,
       "complexity": "CVC",
       "audio": [
-        "word/sip#v1"
+        "word/sad#v1"
       ],
       "images": [
-        "media/words/sip.svg"
+        "media/words/sad.svg"
       ],
       "examples": [
         {
-          "en": "Say \"sip\".",
-          "audio": "phrase/sip-1#v1"
+          "en": "Say \"sad\".",
+          "audio": "phrase/sad-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "and",
+      "text": "and",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "и"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "VCC",
+      "audio": [
+        "word/and#v1"
+      ],
+      "images": [
+        "media/words/and.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"and\".",
+          "audio": "phrase/and-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "ant",
+      "text": "ant",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "t",
+          "at": [
+            2
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "муравей"
+      },
+      "themes": [
+        "animals"
+      ],
+      "heart": false,
+      "complexity": "VCC",
+      "audio": [
+        "word/ant#v1"
+      ],
+      "images": [
+        "media/words/ant.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"ant\".",
+          "audio": "phrase/ant-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "stand",
+      "text": "stand",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "t",
+          "at": [
+            1
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "a",
+          "at": [
+            2
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            3
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "d",
+          "at": [
+            4
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "стоять"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CCVCC",
+      "audio": [
+        "word/stand#v1"
+      ],
+      "images": [
+        "media/words/stand.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"stand\".",
+          "audio": "phrase/stand-1#v1"
         }
       ],
       "mnemonic": null,

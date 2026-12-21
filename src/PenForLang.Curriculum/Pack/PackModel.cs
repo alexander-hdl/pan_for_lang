@@ -40,6 +40,12 @@ public sealed record PackManifest
     /// <summary>Зависимости от других пакетов (<c>core-en-ru&gt;=1.1</c>).</summary>
     public required ImmutableArray<string> Requires { get; init; }
 
+    /// <summary>
+    /// Допустимые классы сложности слов (данные пакета, а не код; М прил. A): <c>VC</c>, <c>CVC</c>, <c>VCC</c>, <c>CVCC</c>,
+    /// <c>CCVC</c>, <c>CCVCC</c> … Класс — форма слова по графемам: <c>V</c> — графема на гласную, <c>C</c> — на согласную.
+    /// </summary>
+    public required ImmutableArray<string> ComplexityClasses { get; init; }
+
     /// <summary>Файлы пакета относительно его каталога; допускается <c>*</c> в имени последнего сегмента (<c>words/*.json</c>).</summary>
     public required ImmutableArray<string> Files { get; init; }
 }
@@ -130,6 +136,29 @@ public sealed record FunctionalCapital
     public required int NominalWeek { get; init; }
 }
 
+/// <summary>Файл <c>phrases.json</c> (<c>pfl.phrases/1</c>): фразы-рамки и предложения. Проверяется только аудио и уникальность id; остальное — T1.15.</summary>
+public sealed record PhrasesFile
+{
+    /// <summary>Идентификатор формата.</summary>
+    public required string Schema { get; init; }
+
+    /// <summary>Фразы.</summary>
+    public required ImmutableArray<PackPhrase> Phrases { get; init; }
+}
+
+/// <summary>Фраза пакета.</summary>
+public sealed record PackPhrase
+{
+    /// <summary>Идентификатор.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Текст на изучаемом языке.</summary>
+    public required string En { get; init; }
+
+    /// <summary>Ключ аудио (<c>phrase/a-cat-on-a-mat#v1</c>).</summary>
+    public required string Audio { get; init; }
+}
+
 /// <summary>Файл слов блока <c>words/block-NN.json</c> (<c>pfl.words/1</c>). Обёртка <c>{schema, words}</c> — решение T1.12 (в §3.3 показан только элемент).</summary>
 public sealed record WordsFile
 {
@@ -164,8 +193,11 @@ public sealed record PackWord
     /// <summary>Слово-«сердце» (нерегулярное).</summary>
     public required bool Heart { get; init; }
 
-    /// <summary>Сложность: <c>VC</c>, <c>CVC</c>, <c>CVCC</c>, <c>CCVC</c>, <c>CCVCC</c>.</summary>
-    public required string Complexity { get; init; }
+    /// <summary>
+    /// Класс сложности из <see cref="PackManifest.ComplexityClasses"/>. Обязателен и сверяется с графемами только у слов для диктанта
+    /// (<see cref="Dictation"/> = <c>true</c>), не являющихся <see cref="Heart"/>; у остальных может отсутствовать или не совпадать.
+    /// </summary>
+    public string? Complexity { get; init; }
 
     /// <summary>Ключи аудио слова (<c>word/cat#v1</c>).</summary>
     public required ImmutableArray<string> Audio { get; init; }
@@ -423,7 +455,7 @@ public sealed record AudioClip
     public required string License { get; init; }
 }
 
-/// <summary>Каталог кодов упражнений пакета <c>exercises.json</c> (<c>pfl.exercises/1</c>). Файл — решение T1.12 (в §3.3 его нет; см. отчёт).</summary>
+/// <summary>Каталог кодов упражнений <c>content/exercises/catalog.json</c> (<c>pfl.exercise-catalog/1</c>; §5.5). Лежит вне пакета, в корне контента.</summary>
 public sealed record ExerciseCatalogFile
 {
     /// <summary>Идентификатор формата.</summary>
@@ -457,8 +489,11 @@ public static class PackSchemas
     /// <summary><c>audio/manifest.json</c>.</summary>
     public const string AudioManifest = "pfl.audio-manifest/1";
 
-    /// <summary><c>exercises.json</c>.</summary>
-    public const string Exercises = "pfl.exercises/1";
+    /// <summary><c>exercises/catalog.json</c>.</summary>
+    public const string Exercises = "pfl.exercise-catalog/1";
+
+    /// <summary><c>phrases.json</c>.</summary>
+    public const string Phrases = "pfl.phrases/1";
 }
 
 /// <summary>Загруженный контент-пакет.</summary>
@@ -487,6 +522,9 @@ public sealed record ContentPack
 
     /// <summary>Манифест аудио или <c>null</c>, если файла нет (тогда в замечаниях <c>audio.manifest.missing</c>).</summary>
     public required AudioManifest? Audio { get; init; }
+
+    /// <summary>Фразы пакета или <c>null</c>, если <c>phrases.json</c> не используется.</summary>
+    public required PhrasesFile? Phrases { get; init; }
 
     /// <summary>Каталог кодов упражнений или <c>null</c>.</summary>
     public required ExerciseCatalogFile? Exercises { get; init; }

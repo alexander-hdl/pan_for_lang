@@ -12,12 +12,13 @@ namespace PenForLang.Curriculum.Pack;
 /// </summary>
 public static partial class PackValidator
 {
-    /// <summary>Допустимые значения сложности слова (М прил. A, R19).</summary>
-    public static readonly ImmutableArray<string> Complexities = ["VC", "CVC", "CVCC", "CCVC", "CCVCC"];
-
     private const string Vowels = "aeiou";
     private const int MaxImagesPerWord = 3;
     private const int MaxExamplesPerWord = 3;
+    private const string MediaPrefix = "media/";
+
+    // Форматы картинок по §3.3.1: после нормализации PNG или JPEG; SVG — в примерах §3.3 (words/…/cat.svg) и для заглушек и рисунков.
+    private static readonly string[] MediaExtensions = [".png", ".jpg", ".jpeg", ".svg"];
 
     /// <summary>Проверяет загруженный пакет и возвращает замечания (для тестов и повторных проверок).</summary>
     /// <param name="source">Источник: нужен для проверки существования и хеша медиафайлов.</param>
@@ -40,6 +41,7 @@ public static partial class PackValidator
         CheckWords(pack, order, result);
         CheckTrapPairs(pack, order, result);
         CheckSoundCards(pack, result);
+        CheckPhrases(pack, result);
         CheckAudio(pack, options, result);
         CheckMedia(source, pack, result);
         CheckExerciseCatalog(pack, options, result);
@@ -76,6 +78,14 @@ public static partial class PackValidator
             result.Error(file, "accent", "pack.accent.notAvailable", $"accent '{m.Accent}' is not in audioAccents");
         }
 
+        for (int i = 0; i < m.ComplexityClasses.Length; i++)
+        {
+            if (!ComplexityPattern().IsMatch(m.ComplexityClasses[i]))
+            {
+                result.Error(file, $"complexityClasses[{i}]", "pack.complexity.invalid", $"complexity class '{m.ComplexityClasses[i]}' must consist of V and C");
+            }
+        }
+
         CheckStyleId(m.Styles.Teach, "styles.teach");
         CheckStyleId(m.Styles.Print, "styles.print");
         for (int i = 0; i < m.Styles.Confusers.Length; i++)
@@ -99,7 +109,8 @@ public static partial class PackValidator
         ImmutableArray<PackBlock> Ordered,
         ImmutableDictionary<string, ImmutableHashSet<string>> LettersUpTo,
         ImmutableDictionary<string, ImmutableHashSet<string>> GraphemesUpTo,
-        ImmutableDictionary<string, ImmutableHashSet<string>> IntroducedBy);
+        ImmutableDictionary<string, ImmutableHashSet<string>> IntroducedBy,
+        ImmutableDictionary<string, int> Weeks);
 
     private static BlockOrder CheckBlocks(ContentPack pack, IssueList result)
     {
@@ -165,6 +176,7 @@ public static partial class PackValidator
         var lettersUpTo = ImmutableDictionary.CreateBuilder<string, ImmutableHashSet<string>>(StringComparer.Ordinal);
         var graphemesUpTo = ImmutableDictionary.CreateBuilder<string, ImmutableHashSet<string>>(StringComparer.Ordinal);
         var introducedBy = ImmutableDictionary.CreateBuilder<string, ImmutableHashSet<string>>(StringComparer.Ordinal);
+        var weeks = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         ImmutableHashSet<string> letters = [];
         ImmutableHashSet<string> graphemes = [];
         foreach (PackBlock block in ordered)
@@ -175,9 +187,10 @@ public static partial class PackValidator
             lettersUpTo[block.Id] = letters;
             graphemesUpTo[block.Id] = graphemes;
             introducedBy[block.Id] = own;
+            weeks[block.Id] = block.NominalWeek;
         }
 
-        return new BlockOrder(ordered, lettersUpTo.ToImmutable(), graphemesUpTo.ToImmutable(), introducedBy.ToImmutable());
+        return new BlockOrder(ordered, lettersUpTo.ToImmutable(), graphemesUpTo.ToImmutable(), introducedBy.ToImmutable(), weeks.ToImmutable());
     }
 
     // ---- words ----
@@ -246,15 +259,15 @@ public static partial class PackValidator
 
                 if (!WordTextPattern().IsMatch(word.Text))
                 {
-                    result.Error(file, at + ".text", "word.text.format", $"text '{word.Text}' must be lowercase Latin letters");
+                    result.Error(file, at + ".text", "word.text.format", $"text '{word.Text}' must consist of Latin letters");
                     continue;
                 }
 
                 bool tiled = CheckGraphemeTiling(word, file, at, result);
-                CheckLettersIntroduced(order, word, file, at, result);
-                if (tiled)
+                CheckLettersIntroduced(pack, order, word, file, at, result);
+                if (tiled && word.Dictation && !word.Heart)
                 {
-                    CheckComplexity(word, file, at, result);
+                    CheckComplexity(pack, word, file, at, result);
                 }
             }
         }
@@ -301,7 +314,7 @@ public static partial class PackValidator
     private static string FormatIndices(ImmutableArray<int> indices) =>
         "[" + string.Join(", ", indices.Select(i => i.ToString(CultureInfo.InvariantCulture))) + "]";
 
-    private static void CheckLettersIntroduced(BlockOrder order, PackWord word, string file, string at, IssueList result)
+    private static void CheckLettersIntroduced(ContentPack pack, BlockOrder order, PackWord word, string file, string at, IssueList result)
     {
         if (!order.LettersUpTo.TryGetValue(word.Block, out ImmutableHashSet<string>? letters))
         {
@@ -309,10 +322,24 @@ public static partial class PackValidator
         }
 
         ImmutableHashSet<string> graphemes = order.GraphemesUpTo[word.Block];
-        string[] missing = [.. word.Text.Select(c => c.ToString()).Distinct(StringComparer.Ordinal).Where(c => !letters.Contains(c))];
+        string[] missing = [.. word.Text.Select(c => char.ToLowerInvariant(c).ToString()).Distinct(StringComparer.Ordinal).Where(c => !letters.Contains(c))];
         if (missing.Length > 0)
         {
             result.Error(file, at + ".text", "word.letter.notIntroduced", $"word '{word.Id}' in block '{word.Block}' uses letters not introduced up to that block: {string.Join(", ", missing)}");
+        }
+
+        // Заглавная допустима, если она есть среди functionalCapitals (и неделя её ввода не позже блока слова) или в capitalGroups.
+        // У групп недели нет (старт по шлюзу B6, §3.3) — для них достаточно, чтобы строчная буква была введена к блоку (проверено выше).
+        int week = order.Weeks[word.Block];
+        foreach (char capital in word.Text.Where(char.IsUpper).Distinct())
+        {
+            string c = capital.ToString();
+            bool functional = pack.Blocks.FunctionalCapitals.Any(f => f.Letter == c && f.NominalWeek <= week);
+            bool grouped = pack.Blocks.CapitalGroups.Any(g => g.Chars.Contains(c));
+            if (!functional && !grouped)
+            {
+                result.Error(file, at + ".text", "word.capital.notIntroduced", $"capital '{c}' in word '{word.Id}' is not in functionalCapitals (by week {week.ToString(CultureInfo.InvariantCulture)}) or capitalGroups");
+            }
         }
 
         for (int g = 0; g < word.Graphemes.Length; g++)
@@ -325,15 +352,21 @@ public static partial class PackValidator
         }
     }
 
-    private static void CheckComplexity(PackWord word, string file, string at, IssueList result)
+    private static void CheckComplexity(ContentPack pack, PackWord word, string file, string at, IssueList result)
     {
-        if (!Complexities.Contains(word.Complexity, StringComparer.Ordinal))
+        if (word.Complexity is null)
         {
-            result.Error(file, at + ".complexity", "word.complexity.unknown", $"unknown complexity '{word.Complexity}', expected one of: {string.Join(", ", Complexities)}");
+            result.Error(file, at + ".complexity", "word.complexity.missing", $"dictation word '{word.Id}' has no complexity class");
             return;
         }
 
-        string computed = new([.. word.Graphemes.Select(g => Vowels.Contains(g.G[0], StringComparison.Ordinal) ? 'V' : 'C')]);
+        if (!pack.Manifest.ComplexityClasses.Contains(word.Complexity, StringComparer.Ordinal))
+        {
+            result.Error(file, at + ".complexity", "word.complexity.unknown", $"complexity '{word.Complexity}' is not in the pack's complexityClasses: {string.Join(", ", pack.Manifest.ComplexityClasses)}");
+            return;
+        }
+
+        string computed = new([.. word.Graphemes.Select(g => Vowels.Contains(char.ToLowerInvariant(g.G[0]), StringComparison.Ordinal) ? 'V' : 'C')]);
         if (!string.Equals(computed, word.Complexity, StringComparison.Ordinal))
         {
             result.Error(file, at + ".complexity", "word.complexity.mismatch", $"word '{word.Id}' has graphemes of shape {computed} but complexity '{word.Complexity}'");
@@ -389,6 +422,27 @@ public static partial class PackValidator
         }
     }
 
+    private static void CheckPhrases(ContentPack pack, IssueList result)
+    {
+        if (pack.Phrases is not { } phrases)
+        {
+            return;
+        }
+
+        string file = pack.Directory + "/phrases.json";
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < phrases.Phrases.Length; i++)
+        {
+            PackPhrase phrase = phrases.Phrases[i];
+            if (!ids.Add(phrase.Id))
+            {
+                result.Error(file, $"phrases[{i}].id", "phrase.duplicate", $"phrase id '{phrase.Id}' is used twice");
+            }
+
+            CheckKeyFormat(phrase.Audio, "phrase", file, $"phrases[{i}].audio", result);
+        }
+    }
+
     private static void CheckKeyFormat(string key, string prefix, string file, string at, IssueList result)
     {
         if (!AudioKeyPattern().IsMatch(key) || !key.StartsWith(prefix + "/", StringComparison.Ordinal))
@@ -441,6 +495,11 @@ public static partial class PackValidator
 
         string cardsFile = pack.Directory + "/sound-cards.json";
         exact.AddRange(pack.SoundCards.Cards.Select((c, i) => (c.Audio, cardsFile, $"cards[{i}].audio")));
+        if (pack.Phrases is { } phrases)
+        {
+            exact.AddRange(phrases.Phrases.Select((p, i) => (p.Audio, pack.Directory + "/phrases.json", $"phrases[{i}].audio")));
+        }
+
         foreach (PackBlock block in pack.Blocks.Blocks)
         {
             foreach (BlockLetter letter in block.Letters)
@@ -507,18 +566,20 @@ public static partial class PackValidator
             list.Add(entry);
         }
 
-        foreach ((string path, List<MediaEntry> list) in byFile.Where(p => p.Value.Count > 1))
+        // Повторы ищем без учёта регистра (на Windows и macOS Cat.svg и cat.svg — один файл); порядок диагностик — по ключу, не по обходу словаря.
+        foreach (IGrouping<string, MediaEntry> group in pack.Media.Files.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            result.Error(mediaFile, "files", "media.entry.duplicate", $"file '{path}' is described by {list.Count.ToString(CultureInfo.InvariantCulture)} entries, expected exactly one");
+            result.Error(mediaFile, "files", "media.entry.duplicate", $"file '{group.Key}' is described by {group.Count().ToString(CultureInfo.InvariantCulture)} entries (case-insensitive), expected exactly one");
         }
 
         var referenced = new HashSet<string>(StringComparer.Ordinal);
         foreach (MediaReference reference in references)
         {
             referenced.Add(reference.File);
-            if (!IsSafePath(reference.File))
+            if (!IsMediaPath(reference.File, out string? pathProblem))
             {
-                result.Error(reference.Where, reference.At, "media.path.invalid", $"'{reference.File}' is not a valid relative path");
+                result.Error(reference.Where, reference.At, pathProblem!, $"'{reference.File}' is not a valid media path: it must be relative, start with '{MediaPrefix}' and have one of the extensions {string.Join(", ", MediaExtensions)}");
                 continue;
             }
 
@@ -584,9 +645,9 @@ public static partial class PackValidator
                 result.Warning(mediaFile, at + ".file", "media.entry.orphan", $"file '{entry.File}' is described but not used by any word, mnemonic or sound card");
             }
 
-            if (!IsSafePath(entry.File))
+            if (!IsMediaPath(entry.File, out string? entryProblem))
             {
-                result.Error(mediaFile, at + ".file", "media.path.invalid", $"'{entry.File}' is not a valid relative path");
+                result.Error(mediaFile, at + ".file", entryProblem!, $"'{entry.File}' is not a valid media path: it must be relative, start with '{MediaPrefix}' and have one of the extensions {string.Join(", ", MediaExtensions)}");
             }
             else if (!source.Exists(entry.File))
             {
@@ -599,17 +660,32 @@ public static partial class PackValidator
         }
     }
 
-    private static bool IsSafePath(string path)
+    private static bool IsMediaPath(string path, out string? code)
     {
+        code = null;
         try
         {
             ContentPath.Validate(path);
-            return true;
         }
         catch (ArgumentException)
         {
+            code = "media.path.invalid";
             return false;
         }
+
+        if (!path.StartsWith(MediaPrefix, StringComparison.Ordinal))
+        {
+            code = "media.path.invalid";
+            return false;
+        }
+
+        if (!MediaExtensions.Contains(Path.GetExtension(path), StringComparer.Ordinal))
+        {
+            code = "media.extension.unsupported";
+            return false;
+        }
+
+        return true;
     }
 
     private static string HashOf(IContentSource source, string path)
@@ -627,7 +703,7 @@ public static partial class PackValidator
             return;
         }
 
-        string file = pack.Directory + "/exercises.json";
+        string file = options.ExerciseCatalogPath;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < catalog.Codes.Length; i++)
         {
@@ -661,10 +737,13 @@ public static partial class PackValidator
     [GeneratedRegex("^[a-z0-9][a-z0-9-]*$")]
     private static partial Regex IdPattern();
 
+    [GeneratedRegex("^[VC]+$")]
+    private static partial Regex ComplexityPattern();
+
     [GeneratedRegex(@"^\d+\.\d+\.\d+$")]
     private static partial Regex VersionPattern();
 
-    [GeneratedRegex("^[a-z]+$")]
+    [GeneratedRegex("^[A-Za-z]+$")]
     private static partial Regex WordTextPattern();
 
     [GeneratedRegex(@"^[A-Za-z]+/[^/#\s]+#v[1-9][0-9]*$")]

@@ -14,13 +14,15 @@ internal sealed class PackFixture
 {
     public const string PackDirectory = "packs/pack-mini";
     public const string Words1 = PackDirectory + "/words/block-01.json";
+    public const string Words2 = PackDirectory + "/words/block-02.json";
     public const string Words3 = PackDirectory + "/words/block-03.json";
+    public const string Phrases = PackDirectory + "/phrases.json";
     public const string Manifest = PackDirectory + "/pack.json";
     public const string Blocks = PackDirectory + "/blocks.json";
     public const string Traps = PackDirectory + "/traps.json";
     public const string Cards = PackDirectory + "/sound-cards.json";
     public const string Media = PackDirectory + "/media.json";
-    public const string Exercises = PackDirectory + "/exercises.json";
+    public const string Exercises = "exercises/catalog.json";
     public const string Audio = "audio/manifest.json";
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -74,6 +76,16 @@ internal sealed class PackFixture
         Assert.True(_files.Remove(path), $"fixture file '{path}' not found");
         return this;
     }
+
+    public PackFixture ReplaceText(string path, string oldText, string newText)
+    {
+        string text = Encoding.UTF8.GetString(_files[path]);
+        Assert.Contains(oldText, text, StringComparison.Ordinal);
+        _files[path] = Encoding.UTF8.GetBytes(text.Replace(oldText, newText, StringComparison.Ordinal));
+        return this;
+    }
+
+    public PackFixture Write(string path, string content) => Write(path, Encoding.UTF8.GetBytes(content));
 
     public PackFixture Write(string path, byte[] content)
     {

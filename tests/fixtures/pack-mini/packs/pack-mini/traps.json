@@ -50,6 +50,14 @@
     [
       "s",
       "c"
+    ],
+    [
+      "i",
+      "u"
+    ],
+    [
+      "r",
+      "p"
     ]
   ],
   "motorCues": {},
@@ -62,12 +70,8 @@
   "minimalPairs": {
     "writing": [
       [
-        "sit",
-        "sat"
-      ],
-      [
-        "pat",
-        "pot"
+        "cat",
+        "hat"
       ],
       [
         "map",

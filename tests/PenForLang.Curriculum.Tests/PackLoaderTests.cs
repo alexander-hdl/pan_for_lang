@@ -16,9 +16,7 @@ public sealed class PackLoaderTests
         Assert.Equal("pack-mini", pack.Manifest.Id);
         Assert.Equal(3, pack.Blocks.Blocks.Length);
         Assert.Equal(30, pack.Words.Count());
-        Assert.Equal(10, pack.WordFiles.Select(f => f.File.Words.Length).Distinct().Single());
         Assert.NotNull(pack.Audio);
-        Assert.Single(pack.SoundCards.Cards);
     }
 
     [Fact]
@@ -29,20 +27,43 @@ public sealed class PackLoaderTests
         PackWord cat = pack.Words.Single(w => w.Id == "cat");
 
         Assert.Equal("CVC", cat.Complexity);
-        Assert.Single(cat.Images);
-        Assert.Single(cat.Examples);
+        Assert.Equal(2, cat.Images.Length);
+        Assert.Equal(3, cat.Examples.Length);
         Assert.NotNull(cat.Mnemonic);
-        Assert.Null(pack.Words.Single(w => w.Id == "dog").Mnemonic);
+        Assert.Null(pack.Words.Single(w => w.Id == "map").Mnemonic);
     }
 
     [Fact]
-    public void PackMini_EveryBlockAndWordIsConsistentWithLetterOrder()
+    public void PackMini_BlockLettersFollowMethodologyOrder()
     {
         ContentPack pack = PackFixture.Create().Load().Pack!;
 
-        string[] weeks = [.. pack.Blocks.Blocks.OrderBy(b => b.NominalWeek).Select(b => b.Id)];
+        PackBlock[] blocks = [.. pack.Blocks.Blocks.OrderBy(b => b.NominalWeek)];
 
-        Assert.Equal(["B1", "B2", "B3"], weeks);
+        // М прил. A.1–A.3: блок 1 — a i t n d s; блок 2 — o c k m p (+ графема ck); блок 3 — e h u r.
+        Assert.Equal(["B1", "B2", "B3"], blocks.Select(b => b.Id));
+        Assert.Equal("aitnds", string.Concat(blocks[0].Letters.Select(l => l.Letter)));
+        Assert.Equal("ockmp", string.Concat(blocks[1].Letters.Select(l => l.Letter)));
+        Assert.Contains("ck", blocks[1].Graphemes);
+        Assert.Equal("ehur", string.Concat(blocks[2].Letters.Select(l => l.Letter)));
+    }
+
+    [Fact]
+    public void PackMini_CoversTheVarietyOfTheWordTrack()
+    {
+        ContentPack pack = PackFixture.Create().Load().Pack!;
+        PackWord[] words = [.. pack.Words];
+
+        Assert.Contains(words, w => w.Images.Length == 2);
+        Assert.Contains(words, w => w.Images.IsEmpty);
+        Assert.Contains(words, w => w.Examples.Length is 2 or 3);
+        Assert.Contains(words, w => !w.MinimalPairs.IsEmpty);
+        Assert.Equal(3, words.Count(w => w.Heart));
+        Assert.Contains(words, w => !w.Dictation);
+        Assert.Contains(words, w => w.Complexity == "VCC");
+        Assert.Equal(2, words.Count(w => w.Mnemonic is not null));
+        Assert.Equal(2, pack.SoundCards.Cards.Length);
+        Assert.NotNull(pack.Phrases);
     }
 
     [Fact]

@@ -18,13 +18,21 @@
       "ru-propis"
     ]
   },
+  "complexityClasses": [
+    "VC",
+    "CVC",
+    "VCC",
+    "CVCC",
+    "CCVC",
+    "CCVCC"
+  ],
   "requires": [],
   "files": [
     "blocks.json",
     "words/*.json",
+    "phrases.json",
     "traps.json",
     "sound-cards.json",
-    "exercises.json",
     "media.json"
   ]
 }

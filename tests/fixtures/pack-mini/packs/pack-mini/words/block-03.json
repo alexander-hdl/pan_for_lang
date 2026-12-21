@@ -2,111 +2,6 @@
   "schema": "pfl.words/1",
   "words": [
     {
-      "id": "dog",
-      "text": "dog",
-      "graphemes": [
-        {
-          "g": "d",
-          "at": [
-            0
-          ],
-          "ph": "d"
-        },
-        {
-          "g": "o",
-          "at": [
-            1
-          ],
-          "ph": "ɒ"
-        },
-        {
-          "g": "g",
-          "at": [
-            2
-          ],
-          "ph": "ɡ"
-        }
-      ],
-      "block": "B3",
-      "translation": {
-        "ru": "собака"
-      },
-      "themes": [
-        "animals"
-      ],
-      "heart": false,
-      "complexity": "CVC",
-      "audio": [
-        "word/dog#v1"
-      ],
-      "images": [
-        "media/words/dog.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"dog\".",
-          "audio": "phrase/dog-1#v1"
-        }
-      ],
-      "mnemonic": null,
-      "minimalPairs": [],
-      "dictation": true
-    },
-    {
-      "id": "cat",
-      "text": "cat",
-      "graphemes": [
-        {
-          "g": "c",
-          "at": [
-            0
-          ],
-          "ph": "k"
-        },
-        {
-          "g": "a",
-          "at": [
-            1
-          ],
-          "ph": "æ"
-        },
-        {
-          "g": "t",
-          "at": [
-            2
-          ],
-          "ph": "t"
-        }
-      ],
-      "block": "B3",
-      "translation": {
-        "ru": "кошка"
-      },
-      "themes": [
-        "animals"
-      ],
-      "heart": false,
-      "complexity": "CVC",
-      "audio": [
-        "word/cat#v1"
-      ],
-      "images": [
-        "media/words/cat.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"cat\".",
-          "audio": "phrase/cat-1#v1"
-        }
-      ],
-      "mnemonic": {
-        "image": "media/mnemonic/cat.svg",
-        "ru": "Кошка сидит на коврике."
-      },
-      "minimalPairs": [],
-      "dictation": true
-    },
-    {
       "id": "hen",
       "text": "hen",
       "graphemes": [
@@ -145,15 +40,23 @@
         "word/hen#v1"
       ],
       "images": [
-        "media/words/hen.svg"
+        "media/words/hen.svg",
+        "media/words/hen-2.svg"
       ],
       "examples": [
         {
           "en": "Say \"hen\".",
           "audio": "phrase/hen-1#v1"
+        },
+        {
+          "en": "Look at the hen.",
+          "audio": "phrase/hen-2#v1"
         }
       ],
-      "mnemonic": null,
+      "mnemonic": {
+        "image": "media/mnemonic/hen.svg",
+        "ru": "Курица сидит на яйцах."
+      },
       "minimalPairs": [],
       "dictation": true
     },
@@ -205,19 +108,21 @@
         }
       ],
       "mnemonic": null,
-      "minimalPairs": [],
+      "minimalPairs": [
+        "cat"
+      ],
       "dictation": true
     },
     {
-      "id": "get",
-      "text": "get",
+      "id": "red",
+      "text": "red",
       "graphemes": [
         {
-          "g": "g",
+          "g": "r",
           "at": [
             0
           ],
-          "ph": "ɡ"
+          "ph": "r"
         },
         {
           "g": "e",
@@ -227,16 +132,16 @@
           "ph": "e"
         },
         {
-          "g": "t",
+          "g": "d",
           "at": [
             2
           ],
-          "ph": "t"
+          "ph": "d"
         }
       ],
       "block": "B3",
       "translation": {
-        "ru": "получать"
+        "ru": "красный"
       },
       "themes": [
         "misc"
@@ -244,15 +149,15 @@
       "heart": false,
       "complexity": "CVC",
       "audio": [
-        "word/get#v1"
+        "word/red#v1"
       ],
       "images": [
-        "media/words/get.svg"
+        "media/words/red.svg"
       ],
       "examples": [
         {
-          "en": "Say \"get\".",
-          "audio": "phrase/get-1#v1"
+          "en": "Say \"red\".",
+          "audio": "phrase/red-1#v1"
         }
       ],
       "mnemonic": null,
@@ -260,8 +165,63 @@
       "dictation": true
     },
     {
-      "id": "cot",
-      "text": "cot",
+      "id": "sun",
+      "text": "sun",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "u",
+          "at": [
+            1
+          ],
+          "ph": "ʌ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "солнце"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/sun#v1"
+      ],
+      "images": [
+        "media/words/sun.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"sun\".",
+          "audio": "phrase/sun-1#v1"
+        },
+        {
+          "en": "Look at the sun.",
+          "audio": "phrase/sun-2#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "cup",
+      "text": "cup",
       "graphemes": [
         {
           "g": "c",
@@ -271,23 +231,23 @@
           "ph": "k"
         },
         {
-          "g": "o",
+          "g": "u",
           "at": [
             1
           ],
-          "ph": "ɒ"
+          "ph": "ʌ"
         },
         {
-          "g": "t",
+          "g": "p",
           "at": [
             2
           ],
-          "ph": "t"
+          "ph": "p"
         }
       ],
       "block": "B3",
       "translation": {
-        "ru": "раскладушка"
+        "ru": "чашка"
       },
       "themes": [
         "misc"
@@ -295,15 +255,73 @@
       "heart": false,
       "complexity": "CVC",
       "audio": [
-        "word/cot#v1"
+        "word/cup#v1"
       ],
       "images": [
-        "media/words/cot.svg"
+        "media/words/cup.svg"
       ],
       "examples": [
         {
-          "en": "Say \"cot\".",
-          "audio": "phrase/cot-1#v1"
+          "en": "Say \"cup\".",
+          "audio": "phrase/cup-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "nest",
+      "text": "nest",
+      "graphemes": [
+        {
+          "g": "n",
+          "at": [
+            0
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "e",
+          "at": [
+            1
+          ],
+          "ph": "e"
+        },
+        {
+          "g": "s",
+          "at": [
+            2
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "t",
+          "at": [
+            3
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "гнездо"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVCC",
+      "audio": [
+        "word/nest#v1"
+      ],
+      "images": [
+        "media/words/nest.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"nest\".",
+          "audio": "phrase/nest-1#v1"
         }
       ],
       "mnemonic": null,
@@ -369,41 +387,41 @@
       "dictation": true
     },
     {
-      "id": "stop",
-      "text": "stop",
+      "id": "drum",
+      "text": "drum",
       "graphemes": [
         {
-          "g": "s",
+          "g": "d",
           "at": [
             0
           ],
-          "ph": "s"
+          "ph": "d"
         },
         {
-          "g": "t",
+          "g": "r",
           "at": [
             1
           ],
-          "ph": "t"
+          "ph": "r"
         },
         {
-          "g": "o",
+          "g": "u",
           "at": [
             2
           ],
-          "ph": "ɒ"
+          "ph": "ʌ"
         },
         {
-          "g": "p",
+          "g": "m",
           "at": [
             3
           ],
-          "ph": "p"
+          "ph": "m"
         }
       ],
       "block": "B3",
       "translation": {
-        "ru": "стоп"
+        "ru": "барабан"
       },
       "themes": [
         "misc"
@@ -411,15 +429,15 @@
       "heart": false,
       "complexity": "CCVC",
       "audio": [
-        "word/stop#v1"
+        "word/drum#v1"
       ],
       "images": [
-        "media/words/stop.svg"
+        "media/words/drum.svg"
       ],
       "examples": [
         {
-          "en": "Say \"stop\".",
-          "audio": "phrase/stop-1#v1"
+          "en": "Say \"drum\".",
+          "audio": "phrase/drum-1#v1"
         }
       ],
       "mnemonic": null,
@@ -427,15 +445,49 @@
       "dictation": true
     },
     {
-      "id": "camp",
-      "text": "camp",
+      "id": "I",
+      "text": "I",
       "graphemes": [
         {
-          "g": "c",
+          "g": "I",
           "at": [
             0
           ],
-          "ph": "k"
+          "ph": "aɪ"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "я"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": true,
+      "audio": [
+        "word/I#v1"
+      ],
+      "images": [],
+      "examples": [
+        {
+          "en": "Say \"I\".",
+          "audio": "phrase/I-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "Pam",
+      "text": "Pam",
+      "graphemes": [
+        {
+          "g": "P",
+          "at": [
+            0
+          ],
+          "ph": "p"
         },
         {
           "g": "a",
@@ -450,97 +502,26 @@
             2
           ],
           "ph": "m"
-        },
-        {
-          "g": "p",
-          "at": [
-            3
-          ],
-          "ph": "p"
         }
       ],
       "block": "B3",
       "translation": {
-        "ru": "лагерь"
+        "ru": "Пэм (имя)"
       },
       "themes": [
         "misc"
       ],
       "heart": false,
-      "complexity": "CVCC",
       "audio": [
-        "word/camp#v1"
+        "word/Pam#v1"
       ],
       "images": [
-        "media/words/camp.svg"
+        "media/words/Pam.svg"
       ],
-      "examples": [
-        {
-          "en": "Say \"camp\".",
-          "audio": "phrase/camp-1#v1"
-        }
-      ],
+      "examples": [],
       "mnemonic": null,
       "minimalPairs": [],
-      "dictation": true
-    },
-    {
-      "id": "sent",
-      "text": "sent",
-      "graphemes": [
-        {
-          "g": "s",
-          "at": [
-            0
-          ],
-          "ph": "s"
-        },
-        {
-          "g": "e",
-          "at": [
-            1
-          ],
-          "ph": "e"
-        },
-        {
-          "g": "n",
-          "at": [
-            2
-          ],
-          "ph": "n"
-        },
-        {
-          "g": "t",
-          "at": [
-            3
-          ],
-          "ph": "t"
-        }
-      ],
-      "block": "B3",
-      "translation": {
-        "ru": "отправил"
-      },
-      "themes": [
-        "misc"
-      ],
-      "heart": false,
-      "complexity": "CVCC",
-      "audio": [
-        "word/sent#v1"
-      ],
-      "images": [
-        "media/words/sent.svg"
-      ],
-      "examples": [
-        {
-          "en": "Say \"sent\".",
-          "audio": "phrase/sent-1#v1"
-        }
-      ],
-      "mnemonic": null,
-      "minimalPairs": [],
-      "dictation": true
+      "dictation": false
     }
   ]
 }

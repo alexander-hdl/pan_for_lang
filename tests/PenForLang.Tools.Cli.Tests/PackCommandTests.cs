@@ -69,7 +69,7 @@ public sealed class PackCommandTests : IDisposable
     {
         string pack = CopyFixture();
         string words = Path.Combine(pack, "words", "block-01.json");
-        File.WriteAllText(words, File.ReadAllText(words).Replace("\"complexity\": \"VC\"", "\"complexity\": \"CVC\"", StringComparison.Ordinal));
+        File.WriteAllText(words, File.ReadAllText(words).Replace("\"complexity\": \"CVC\"", "\"complexity\": \"VC\"", StringComparison.Ordinal));
 
         (int code, _, string error) = Run("validate", pack);
 
@@ -102,6 +102,22 @@ public sealed class PackCommandTests : IDisposable
 
         Assert.Equal(0, code);
         Assert.Contains("[media.license.unknown]", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_does_not_crash_on_hostile_input()
+    {
+        string pack = CopyFixture();
+        string words = Path.Combine(pack, "words", "block-01.json");
+        File.WriteAllText(words, File.ReadAllText(words).Replace("\"word/at#v1\"", "null", StringComparison.Ordinal));
+        string manifest = Path.Combine(pack, "pack.json");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"media.json\"", "\"media.json\", \"*.json\"", StringComparison.Ordinal));
+
+        (int code, _, string error) = Run("validate", pack);
+
+        Assert.Equal(1, code);
+        Assert.Contains("[json.null]", error, StringComparison.Ordinal);
+        Assert.Contains("[pack.file.path]", error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 {
-  "schema": "pfl.exercises/1",
+  "schema": "pfl.exercise-catalog/1",
   "codes": [
     "E01",
     "E02",

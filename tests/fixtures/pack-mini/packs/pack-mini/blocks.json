@@ -7,27 +7,36 @@
       "kind": "letters",
       "letters": [
         {
-          "char": "a"
+          "char": "a",
+          "tag": "friend"
         },
         {
           "char": "i"
         },
         {
-          "char": "t"
+          "char": "t",
+          "tag": "trap"
         },
         {
-          "char": "s"
+          "char": "n",
+          "tag": "trap"
         },
         {
-          "char": "p"
+          "char": "d",
+          "tag": "trap"
+        },
+        {
+          "char": "s",
+          "tag": "trap"
         }
       ],
       "graphemes": [
         "a",
         "i",
         "t",
-        "s",
-        "p"
+        "n",
+        "d",
+        "s"
       ],
       "heartWords": []
     },
@@ -37,25 +46,33 @@
       "kind": "letters",
       "letters": [
         {
-          "char": "n"
+          "char": "o"
+        },
+        {
+          "char": "c"
+        },
+        {
+          "char": "k"
         },
         {
           "char": "m"
         },
         {
-          "char": "d"
-        },
-        {
-          "char": "o"
+          "char": "p"
         }
       ],
       "graphemes": [
-        "n",
+        "o",
+        "c",
+        "k",
         "m",
-        "d",
-        "o"
+        "p",
+        "ck"
       ],
-      "heartWords": []
+      "heartWords": [
+        "is",
+        "to"
+      ]
     },
     {
       "id": "B3",
@@ -63,25 +80,91 @@
       "kind": "letters",
       "letters": [
         {
-          "char": "g"
+          "char": "e"
         },
         {
           "char": "h"
         },
         {
-          "char": "c"
+          "char": "u"
         },
         {
-          "char": "e"
+          "char": "r"
         }
       ],
       "graphemes": [
-        "g",
+        "e",
         "h",
-        "c",
-        "e"
+        "u",
+        "r"
       ],
-      "heartWords": []
+      "heartWords": [
+        "I"
+      ]
+    }
+  ],
+  "capitalGroups": [
+    {
+      "id": "Downcurve",
+      "chars": [
+        "A",
+        "O",
+        "D",
+        "C",
+        "E"
+      ]
+    },
+    {
+      "id": "Doublecurve",
+      "chars": [
+        "T",
+        "F"
+      ]
+    },
+    {
+      "id": "CurveForward",
+      "chars": [
+        "N",
+        "M",
+        "H",
+        "K",
+        "U",
+        "Y",
+        "Z",
+        "V",
+        "W",
+        "X"
+      ]
+    },
+    {
+      "id": "Overcurve",
+      "chars": [
+        "I",
+        "J",
+        "Q"
+      ]
+    },
+    {
+      "id": "UndercurveLoop",
+      "chars": [
+        "G",
+        "S",
+        "L"
+      ]
+    },
+    {
+      "id": "UndercurveDiagonal",
+      "chars": [
+        "P",
+        "R",
+        "B"
+      ]
+    }
+  ],
+  "functionalCapitals": [
+    {
+      "char": "I",
+      "nominalWeek": 3
     }
   ]
 }
