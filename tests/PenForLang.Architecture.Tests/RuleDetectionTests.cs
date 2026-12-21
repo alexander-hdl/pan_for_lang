@@ -161,6 +161,20 @@ public class RuleDetectionTests
     }
 
     [Fact]
+    public void R1_assembly_rule_flags_sqlite_in_infrastructure_unless_the_exemption_applies()
+    {
+        // R4 (хранение): настоящая Infrastructure использует Sqlite. Без исключения правило обязано это поймать,
+        // с исключением (только для сборки Infrastructure по имени) — нет.
+        Assembly infrastructure = typeof(PenForLang.Infrastructure.Storage.StorageMarker).Assembly;
+
+        IReadOnlyList<string> strict = AssemblyRules.CheckNoWindowsDependencies(infrastructure, allowInfrastructurePackages: false);
+        Assert.Contains(strict, v => v.Contains("Sqlite", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(AssemblyRules.CheckNoWindowsDependencies(infrastructure));
+        // Исключение привязано к имени: чужая сборка (фикстура) его не получает.
+        Assert.NotEmpty(AssemblyRules.CheckNoWindowsDependencies(Fixtures));
+    }
+
+    [Fact]
     public void R3_rule_flags_http_client_in_the_fixture_and_only_there()
     {
         IReadOnlyList<string> violations = AssemblyRules.CheckNoNetworkCode(Fixtures);

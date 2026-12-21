@@ -2,11 +2,20 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>SQLite, файловый источник контента, PDF (заготовка T0.9a; реализации — T1.x).</Description>
+    <Description>SQLite (хранение прогресса, R4), файловый источник контента, PDF (остальное — T1.x).</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PenForLang.Application\PenForLang.Application.csproj" />
+    <!-- Отступление от §2.3, решение оркестратора: см. AllowedGraph.cs. -->
+    <ProjectReference Include="..\PenForLang.Learner\PenForLang.Learner.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Миграции встроены как ресурсы (ARCHITECTURE.md §3.5); имя ресурса = Migrations/V0001__initial.sql. -->
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="Migrations/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="PenForLang.Infrastructure.Tests" />
   </ItemGroup>
 
 </Project>

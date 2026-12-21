@@ -1,7 +1,8 @@
-# PenForLang.Infrastructure — заготовка T0.9a
+# PenForLang.Infrastructure
 
-> **Статус контрактов: v1-draft (черновик).** Это не заморозка: до задачи T0.9b (`Evaluation.Abstractions`, фасад оценщика) состав типов и полей может меняться. Записи с `required init`-свойствами выбраны, чтобы новое поле не ломало вызовы.
+Единственная продуктовая сборка, которой R1 разрешает Sqlite и PDFsharp (пакеты — через `Directory.Packages.props`).
 
-Пока пустая сборка: `SqliteDb`, `MigrationRunner`, `*Repository`, `FileContentSource`, `PdfWorksheetRenderer` — задачи T1.x.
-Единственная продуктовая сборка, которой R1 разрешает Sqlite и PDFsharp; пакеты добавит та задача, которой они понадобятся
-(через `Directory.Packages.props`, с лицензией).
+**R4 — хранение прогресса в SQLite** (`Storage/`, `Migrations/`): файл базы по пути из корня композиции, нумерованные встроенные
+миграции с контрольными суммами и копией перед применением, WAL + `foreign_keys=ON` + `synchronous=NORMAL`; числа — `content/config/storage.json`.
+Порты (`IProgressDatabase`, `IProgressTransaction`, `I*Repository`) пока `internal`: контракты T1.35 в `Application` не утверждены.
+К `App.Wpf` хранилище не подключено. Остальное (`FileContentSource`, PDF, бумага, согласия) — задачи T1.x.
