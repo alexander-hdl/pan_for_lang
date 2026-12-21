@@ -65,7 +65,7 @@ public sealed class StyleCommandsTests : IDisposable
         Assert.Equal(0, code);
         Assert.Equal(string.Empty, error);
         Assert.Contains("OK: style 'zaner-bloser'", output, StringComparison.Ordinal);
-        Assert.Contains("3 glyph(s) (0 reviewed)", output, StringComparison.Ordinal);
+        Assert.Contains("6 glyph(s) (0 reviewed)", output, StringComparison.Ordinal);
     }
 
     [Fact]

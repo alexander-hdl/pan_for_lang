@@ -11,5 +11,21 @@
   "t.up": { "text": "up, above the midline" },
   "t.downSameLine": { "text": "down the same line" },
   "t.undercurveOut": { "text": "tail" },
-  "t.bar": { "text": "bar, left to right" }
+  "t.bar": { "text": "bar, left to right" },
+  "n.up": { "text": "up" },
+  "n.downStem": { "text": "slant down" },
+  "n.upSameLine": { "text": "back up the same line" },
+  "n.hump": { "text": "hump" },
+  "n.downSlant": { "text": "slant down" },
+  "n.undercurveOut": { "text": "tail" },
+  "d.rollUp": { "text": "roll up" },
+  "d.backAround": { "text": "back around" },
+  "d.up": { "text": "up" },
+  "d.downSameLine": { "text": "down the same line" },
+  "d.tail": { "text": "tail" },
+  "s.up": { "text": "up and over the top" },
+  "s.back": { "text": "back left, close" },
+  "s.undercurveOut": { "text": "tail" },
+  "s.belly": { "text": "belly down to the right" },
+  "s.downSameLine": { "text": "down the same line" }
 }

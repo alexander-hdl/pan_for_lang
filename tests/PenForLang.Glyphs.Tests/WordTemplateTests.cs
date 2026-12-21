@@ -33,6 +33,58 @@ public class WordTemplateTests
         Assert.Equal(Shipped.Glyph("a").Exit.Point, word.Letters[0].ExitPoint);
     }
 
+    public static TheoryData<string> Block1Words =>
+        ["at", "it", "in", "an", "tin", "tan", "sit", "sad", "dad", "did", "and", "ant", "ants", "sand", "stand"];
+
+    [Theory]
+    [MemberData(nameof(Block1Words))]
+    public void Every_word_of_block_1_is_one_unbroken_pen_stroke_with_smooth_joins(string text)
+    {
+        WordTemplate word = Word(text);
+
+        Assert.Equal(text.Length, word.Letters.Length);
+        Assert.Equal(text.Length - 1, word.Joins.Length);
+        Assert.All(word.Joins, join =>
+        {
+            Assert.NotNull(join.Path); // ни одного разрыва: все выходы X-BASE, все входы E-UP/E-C
+            Assert.False(join.ExpectedLift);
+            Assert.True(Vec2.Distance(join.Path.Start, join.ExitPoint) < Epsilon);
+            Assert.True(Vec2.Distance(join.Path.End, join.EntryPoint) < Epsilon);
+            Assert.True(AngleDeg(join.Path.StartTangent, join.ExitTangent) < 0.5, $"{text}: the join leaves along the exit tangent");
+            Assert.True(AngleDeg(join.Path.EndTangent, join.EntryTangent) < 0.5, $"{text}: the join arrives along the entry tangent");
+        });
+        Assert.Single(word.PenStrokes); // слово пишется без отрыва пера; точки и перекладины — после слова
+        Assert.Equal(text.Count(c => c is 'i' or 't'), word.Deferred.Length);
+    }
+
+    [Fact]
+    public void Block_1_words_use_only_the_pairs_the_style_joins_without_loops_or_dips()
+    {
+        var pairs = new HashSet<string>();
+        foreach (string text in new[] { "at", "it", "in", "an", "tin", "tan", "sit", "sad", "dad", "did", "and", "ant", "ants", "sand", "stand" })
+        {
+            WordTemplate word = Word(text);
+            for (int k = 0; k < word.Joins.Length; k++)
+            {
+                pairs.Add(text.Substring(k, 2));
+                GlyphPath path = word.Joins[k].Path!;
+
+                // Соединение идёт вверх-вправо: без петель (поворот не больше 100°) и без провалов ниже базовой линии.
+                Vec2[] points = path.Flatten(0.004);
+                Assert.True(points.Min(p => p.Y) >= -0.05, $"{text}[{k}]: the join dips below the baseline");
+                Assert.True(points[^1].X > points[0].X, $"{text}[{k}]: the join goes backwards");
+                for (int i = 1; i + 1 < points.Length; i++)
+                {
+                    Assert.True(AngleDeg(points[i] - points[i - 1], points[i + 1] - points[i]) < 100.0, $"{text}[{k}]: the join turns sharply");
+                }
+            }
+        }
+
+        Assert.Equal(
+            ["ad", "an", "at", "da", "di", "id", "in", "it", "nd", "nt", "sa", "si", "st", "ta", "ti", "ts"],
+            pairs.Order(StringComparer.Ordinal).ToArray());
+    }
+
     [Theory]
     [InlineData("at")]
     [InlineData("it")]

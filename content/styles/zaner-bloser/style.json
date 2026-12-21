@@ -29,8 +29,7 @@
   },
   "variantRules": [
     { "char": "e", "when": { "prevExit": "X-HIGH" }, "variant": "after-high" },
-    { "char": "r", "when": { "prevExit": "X-HIGH" }, "variant": "after-high" },
-    { "char": "s", "when": { "prevExit": "X-HIGH" }, "variant": "after-high" }
+    { "char": "r", "when": { "prevExit": "X-HIGH" }, "variant": "after-high" }
   ],
   "motorFamilies": [["m", "n"], ["u", "w"], ["e", "l"]],
   "capitals": { "joinMode": "break" },
