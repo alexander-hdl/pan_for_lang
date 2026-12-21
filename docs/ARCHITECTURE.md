@@ -1,9 +1,9 @@
 # Архитектура pan_for_lang
 
-*Версия 1.3.1, 2026-12-21. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2», относительно v1.2.3 (методика v1.3, трек словаря) — в разделе «Изменения v1.3» (с уточнением v1.3.1) в конце.*
+*Версия 1.3.2, 2026-12-21. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2», относительно v1.2.3 (методика v1.3, трек словаря) — в разделе «Изменения v1.3» (с уточнениями v1.3.1 и v1.3.2) в конце.*
 
 **Входы:**
-- [METHODOLOGY.md](METHODOLOGY.md) **v1.3** — функциональные требования. Ссылки вида «М §8.5», «М FR-1», «М D26».
+- [METHODOLOGY.md](METHODOLOGY.md) **v1.3.1** — функциональные требования. Ссылки вида «М §8.5», «М FR-1», «М D26».
 - [03 Техника](research/03-tech-stack-pen-input.md) — ссылки вида «03 §4.5.3».
 - [План и обзоры запоминания слов](research/vocab/00-plan.md) (обзоры V01–V07 в `research/vocab/`) — ссылки вида «V00 §…», «V02 §6» (v1.3).
 - [04 Согласование с УМК Верещагиной](research/04-school-alignment-vereshchagina.md) — британское произношение, транскрипция, школа (v1.2).
@@ -698,6 +698,7 @@ content/packs/core-en-ru/
   "supportLanguages": ["ru"],
   "accent": "en-GB",                            // М D46: британское (SSBE); акцент по умолчанию для аудио, наборов E32 и гипотез
   "audioAccents": ["en-GB"],                    // доступные аудио-наборы; en-US можно добавить данными (второй набор клипов в манифесте)
+  "complexityClasses": ["VC", "CVC", "VCC", "CVCC", "CCVC", "CCVCC"],   // допустимые классы сложности слова — данные пакета (v1.3.2); каждый класс — строка из V и C; VCC — М прил. A («VCC/CVCC»)
   "styles": { "teach": "zaner-bloser", "print": "zaner-bloser-print", "confusers": ["ru-propis"] },
   "requires": [],
   "files": ["blocks.json", "words/*.json", "phrases.json", "texts.json", "families.json", "vowels.json", "traps.json",
@@ -728,14 +729,14 @@ content/packs/core-en-ru/
 
 Блок `kind: "digraphs"` (и в будущем `kind: "graphemes"`) вводит новые графемы без новых форм букв. Тем же механизмом уровень 2 добавит `a_e`, `ee`, `ea`, `oa`, `ai`, `ay`, `igh`, `oo`, `ar`, `or`, `er`, `ir`, `ur`.
 
-**Слово** (`words/block-02.json`, элемент):
+**Слово** (`words/block-02.json`: файл — обёртка `{ "schema": "pfl.words/1", "words": [ … ] }`; ниже — элемент):
 
 ```jsonc
 {
   "id": "cat", "text": "cat",
   "graphemes": [ { "g": "c", "at": [0], "ph": "k" }, { "g": "a", "at": [1], "ph": "æ" }, { "g": "t", "at": [2], "ph": "t" } ],
   "block": "B2", "translation": { "ru": "кошка" }, "themes": ["animals"], "heart": false,
-  "complexity": "CVC",                          // М прил. A v1.1: VC/CVC/CVCC/CCVC/CCVCC (R19); валидатор сверяет с графемами
+  "complexity": "CVC",                          // класс из `pack.json → complexityClasses` (М прил. A: VC/CVC/VCC/CVCC/CCVC/CCVCC, R19); валидатор сверяет с графемами; обязателен у слов `dictation: true` (кроме `heart`), у остальных необязателен и не проверяется
   "audio": ["word/cat#v1", "word/cat#v2"],
   "images": ["media/words/cat.svg", "media/words/cat-2.svg"],     // v1.3: массив 0–3 путей; заменяет `image`
   "examples": [ { "en": "The cat sat.", "audio": "phrase/cat-1#v1" }, { "en": "A cat on a mat.", "audio": "phrase/cat-2#v1" } ],   // v1.3
@@ -744,6 +745,8 @@ content/packs/core-en-ru/
 }
 ```
 
+- `text` — латинские буквы; заглавная допустима, если она есть в `functionalCapitals` пакета (неделя ≤ неделе блока слова: `I`, имена) или в `capitalGroups` (у групп недели нет — старт по шлюзу B6, поэтому неделя не проверяется; допущение T1.12), а строчная буква введена к блоку слова.
+- Сложность сверяется только у слов для диктанта (`dictation: true`, не `heart`): нет класса — ошибка `word.complexity.missing`; класса нет в `complexityClasses` — `word.complexity.unknown`; форма по графемам не совпала — `word.complexity.mismatch` (`y` считается согласной).
 - `graphemes[].at` — индексы букв графемы. Так выражаются разделённые диграфы уровня 2: `cake` → `{ "g": "a_e", "at": [1, 3] }`.
 - Буквы, пары, семейства JF и ожидаемые отрывы слова вычисляет `IWordAnalyzer` (реализация в `Glyphs`) по стилю профиля (A14). Планировщик получает их через порт, вручную они не задаются.
 
@@ -754,6 +757,22 @@ content/packs/core-en-ru/
 - Категория для правила «не больше одного слова из категории» (М #46, D57) и для дистракторов E38 («не из той же категории», М E38) — существующее поле `themes`; нового поля нет.
 - `sound-cards.json` (новый файл): `{ "id", "graphemes", "phoneme", "illustration", "audio", "captionKey" }`; стартовый набор — М §14.7 и Q7: th (/θ/, /ð/), w, ng, r, h; ключ подписи `captionKey` — строка локали.
 - `media.json` теперь — **запись на файл** с полем `role`: `word | mnemonic | sound-card`.
+
+**Файлы и схемы** (v1.3.2; по коду T1.12). Корень контента — каталог на два уровня выше пакета (`<root>/packs/<id>`); пути `media/…`, `audio/manifest.json`, `exercises/catalog.json` отсчитываются от него.
+
+| Файл | Схема | Форма |
+|---|---|---|
+| `packs/<id>/pack.json` | `pfl.pack/1` | объект; поле `complexityClasses` — классы сложности |
+| `packs/<id>/blocks.json` | `pfl.blocks/1` | `{ schema, blocks[], capitalGroups[], functionalCapitals[] }` |
+| `packs/<id>/words/block-NN.json` | `pfl.words/1` | обёртка `{ schema, words[] }` |
+| `packs/<id>/phrases.json` | `pfl.phrases/1` | `{ schema, phrases: [{ id, en, audio }] }`; проверяются только `id` и аудио |
+| `packs/<id>/traps.json` | `pfl.traps/1` | как ниже |
+| `packs/<id>/sound-cards.json` | `pfl.sound-cards/1` | обёртка `{ schema, cards[] }` |
+| `packs/<id>/media.json` | `pfl.media/1` | обёртка `{ schema, files[] }` — запись на файл (§3.3.1) |
+| `audio/manifest.json` | `pfl.audio-manifest/1` | обёртка `{ schema, clips[] }` |
+| `exercises/catalog.json` (**вне пакета**, §5.5) | `pfl.exercise-catalog/1` | `{ schema, codes[] }` |
+
+Остальные файлы из дерева выше (`texts.json`, `families.json` и т. д.) схемы T1.12 пока не имеют: загрузчик, не умея их разобрать, выдаёт предупреждение `pack.file.unchecked` (файл есть в `files`, содержимое не проверено) и проверяет только синтаксис JSON (битый — `json.invalid`). Повторяющийся ключ JSON — `json.invalid`; `null` в массиве — `json.null`; комментарии `//` и `/* */` допускаются. Каталог кодов упражнений в пакет не входит: `exercises/catalog.json` лежит в корне контента (§5.5), набор кодов сценариев передаётся валидатору параметром (`PackLoadOptions.ScenarioCodes`).
 
 **`traps.json`** (фрагмент; М прил. B v1.1):
 
@@ -835,6 +854,7 @@ content/packs/core-en-ru/
 - Ключ API — **только** в переменной окружения `PERPLEXITY_API_KEY` на машине автора. Он не пишется в файлы, логи, манифесты и артефакты; в CI переменной нет, сетевые команды в CI не запускаются (тесты — с подменным `HttpMessageHandler`).
 - Сетевой код живёт только в `Tools.Cli` (пространство `Tools.Cli.Images`), правило R3.
 - Скачанный файл нормализуется инструментом: PNG или JPEG, ≤ 512 px по большей стороне, без EXIF (WPF `BitmapDecoder`/`BitmapEncoder`, инструмент работает на Windows). Имя — `media/words/<wordId>.<ext>`.
+- Путь в `images`, `mnemonic.image`, `illustration` и в `media.json` — относительный и начинается с `media/`. Допустимые расширения (валидатор): `.png`, `.jpg`, `.jpeg`, `.svg`. PNG/JPEG — результат нормализации скачанных и добавленных вручную картинок; SVG — собственные рисунки автора и заглушки (так же в примерах §3.3, `media/words/cat.svg`). Дубли записей `media.json` ищутся **без учёта регистра** (`Cat.svg` и `cat.svg` — один файл на Windows); ссылка на запись сопоставляется точно (`AT.svg` ≠ `at.svg`).
 - **Метаданные источника** обязательны и пишутся в `media.json` пакета:
 
 ```jsonc
@@ -851,7 +871,7 @@ content/packs/core-en-ru/
 **Объём картинок (v1.3; расчёт проектный).**
 - Оценка v1.2 (ADR-025): ≈ 250 слов × 1 картинка = ≈ 250 файлов.
 - По правилу М #48 (≥ 2 контекста; картинки или фразы): верхняя оценка ≈ 250 × 2 = ≈ 500 файлов; если часть контекстов — фразы `examples`, файлов меньше.
-- Слов трека за 12 недель — ≈ 105 (М §14.8, симуляция §8.3): ≈ 105 × 2 = ≈ 210 файлов — нижняя оценка. Сколько слов приложения А М участвует в E37–E39, не определено — **уточнить** при наполнении (T1.15).
+- Слов трека за 12 недель — ≈ 105 (М §14.8, симуляция §8.3): ≈ 105 × 2 = ≈ 210 файлов — нижняя оценка. Сколько слов приложения А М участвует в E37–E39 и какие именно, методика не определяет — открытый вопрос В12 (§13.2); критерий «слова трека» нужен T1.46.
 - Сцены E41: по одной на слово с тремя ошибками значения (М §14.6); число заранее неизвестно, ≤ числа слов.
 - Рисунки E40: 5 звуков (М Q7) × 2–3 ключевых кадра (М E40) = 10–15 рисунков, собственные, плоские.
 - Ручной отбор картинок человеком (T3.8, T3.16) — узкое место: риск K18 (§13.1).
@@ -1044,11 +1064,11 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 
 | Файл | Содержимое | Потребитель |
 |---|---|---|
-| `thresholds.json` | пороги М §8.5: процесс, `form`, латентность, завершение FR-4, нагрузка и новое, активные слова, новое за сессию, окно успеха, ловушки, усталость, тревоги, наклон для левшей, `processErrorsHard`, потолок занятия, пауза E28 | Learner, Lesson |
+| `thresholds.json` | пороги М §8.5: `form`, латентность, завершение FR-4, нагрузка и новое, активные слова, новое за сессию, окно успеха, ловушки, усталость, тревоги, наклон для левшей, `processErrorsHard`, потолок занятия, пауза E28 | Learner, Lesson |
 | `learner.json` | числа статусов (М §8.2), карточек и неявного зачисления (М §8.1), коробок Leitner (М §8.3), опоры (М §4.1), цикла исправления (М §4.5), трека словаря (М §14) | Learner |
 | `course.json` | числа шлюзов (М §8.6), календаря, сокращённого трека, итоговой проверки и продления (М §8.7) | Learner, Lesson |
-| `scheduler.json` | структура занятий regular/practice/check/final, длительности заданий (М §6.1; E37 — 30 с, E38 — 10 с, E39 — 45 с, E40 — 30 с; у E41 в М длительности нет — уточнить), замены в блоках 3 и 4 (E37 вместо E15, E38 вместо части E14, до 2 из 5 слов диктанта картинкой, М §14.8), веса покрытия, правила перемешивания | Lesson |
-| `scoring.json` | оценщик: ресэмплинг, веса стоимости, полоса по x, штрафы альтернатив, окна и пороги гипотез, кусочно-линейные функции метрик, веса `form`, допуски, `deferred.acceptTiming`, уверенность, беглость | Evaluation |
+| `scheduler.json` | структура занятий regular/practice/check/final, длительности заданий (М §6.1; E37 — 30 с, E38 — 10 с, E39 — 45 с, E40 — 30 с; у E41 в М длительности нет — уточнить), замены в блоках 3 и 4 (в блоке 3 копия в E37 заменяет E15, E38 замещает часть E14; в блоке 4 E39 вместо E16, число слов — по ключу `learner.vocab.dictationPictureSlotsMax`, М §14.8), веса покрытия, правила перемешивания | Lesson |
+| `scoring.json` | оценщик: ресэмплинг, веса стоимости, полоса по x, штрафы альтернатив, окна и пороги гипотез, кусочно-линейные функции метрик, веса `form`, допуски, **блок `process` (допуски начала штриха, направление, число штрихов; владелец — `scoring.json`, как в V0)**, `deferred.acceptTiming`, уверенность, беглость | Evaluation |
 | `errors.json` | каталог кодов: приоритет, класс, ось, стоповость по режиму и контексту, ключ фразы | Lesson.Feedback, Learner |
 | `feedback.json` | частота по статусам, перегрузка, смена способа при повторе, похвала, политика `D4` | Lesson.Feedback |
 | `guides.json` | x-height на экране и бумаге по номинальным неделям | Lesson, Reporting |
@@ -1065,6 +1085,7 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 | политика отложенных: учим | `style.json → deferred.teachTiming` |
 | политика отложенных: принимаем | `scoring.json → deferred.acceptTiming` |
 | эвристики детектора отложенных | `scoring.json → deferredDetector.*` |
+| допуски процесса (начало штриха, направление, число штрихов) | `scoring.json → process.*` (в V0 — там; из `thresholds.json` убраны, v1.3.2; значения — вопрос В13) |
 | завершение попытки | `thresholds.json → completion.*` |
 | процессные ошибки жёсткие или мягкие | `thresholds.json → processErrorsHard` (имя как в М FR-7) |
 | окно заглавных | `learner.json → status.capital.processWindow` |
@@ -1072,7 +1093,7 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 | просроченные карточки значения | `thresholds.json → loadAndNew.maxOverdueMeaningCards` (М §8.5) |
 | интервалы коробок Leitner | `learner.json → leitner` (М §8.3) |
 
-`pfl validate` проверяет, что каждый ключ задан ровно в одном файле и что все ключи, на которые ссылается код (`ConfigKeys.*`), существуют.
+`pfl validate-config` проверяет, что каждый ключ задан ровно в одном файле и что все ключи, на которые ссылается код (`ConfigKeys.*`), существуют; дополнительно прогоняет загрузчик оценщика (`ScoringConfigLoader`) на `scoring.json` (v1.3.2).
 
 **Слои:**
 1. `content/config/`;
@@ -1081,18 +1102,18 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
 4. для отдельных ключей — настройка профиля (`deferred.acceptTiming`, `e29Enabled`);
 5. **условия эксперимента** (`experiments.json`) — переопределения, привязанные к профилю, элементу и дате.
 
-`IConfigProvider` выдаёт неизменяемый `ConfigSnapshot` и `ConfigHash` (SHA-256 канонического JSON). Снимок фиксируется на сессию и пишется в `sessions` и `attempts`. Действующие условия эксперимента пишутся в `attempts.experiment_json`.
+Переопределение (слои 3–5, `ConfigSnapshot.Overlay`) **строгое**: ключ обязан уже существовать в снимке, а тип значения — совпасть с описанным в схеме; неизвестный ключ, раздел вместо значения, объект или значение другого типа — `ConfigException` при загрузке. Опечатка не создаёт новый ключ.
+
+**Ключи снимка.** Имя файла входит в путь ключа: `learner.vocab.newPerWeekMax`, `thresholds.slowBand`, `scoring.joins.highMinHeight`, `experiments.conditions`. Служебные поля файла (`schema`, `version`, `meta`) в снимок не входят. Листья — число, строка, булево, массив; объект-раздел — не значение. В таблице владельцев выше путь записан как «файл → путь внутри файла»; ключ — то же через точку (`ConfigKeys.*`).
+
+`IConfigProvider` выдаёт неизменяемый `ConfigSnapshot` и хеши (`ConfigSnapshot.ConfigHash`, `ConfigSnapshot.HashOf(file)`; SHA-256 канонического JSON, hex в нижнем регистре). **Общий хеш** — по всем ключам снимка; **хеш файла** `HashOf("scoring")` — только по ключам этого файла: правка `learner.json` хеш `scoring` не меняет. Число входит в хеш **как записано** (`1`, `1.0` и `1e0` — разные хеши); порядок ключей, пробелы и комментарии на хеш не влияют. Снимок фиксируется на сессию и пишется в `sessions` и `attempts`. Действующие условия эксперимента пишутся в `attempts.experiment_json`.
 
 **`thresholds.json`** (фрагмент; значения М §8.5 v1.1):
 
 ```jsonc
 {
   "schema": "pfl.config.thresholds/1",
-  "process": {
-    "startTolerance": { "L4": 0.35, "L3": 0.35, "L2": 0.35, "L1": 0.30, "L0": 0.30 },
-    "direction": { "reverseCostRatioMax": 0.8, "firstSegmentAngleMaxDeg": 60 },
-    "strokeCountIsolated": { "extraForP4": 1, "extraForStop": 2 }
-  },
+  // блок `process` (допуски начала штриха, направление, число штрихов — М §8.5) живёт в scoring.json (владелец, v1.3.2)
   "processErrorsHard": false,                      // М FR-7: до подтверждения процессная стоп-ошибка = slow
   "formForCorrect": { "learning": 0.60, "familiar": 0.60, "mastered": 0.70, "stable": 0.75, "sprint": 0.60, "capital": 0.65 },
   "slowBand": 0.10,
@@ -1100,8 +1121,9 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
   "pauseInsideWordMs": 250,
   "completion": {                                  // М FR-4 (A22)
     "word":   { "tEndMinMs": 2500, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.90, "requireRightOfEnd": true,
-                "askAfterMs": 6000, "askIfProgressBelow": 0.90 },
-    "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95 },
+                "askAfterMs": 6000 },                 // вопрос «Дописал?» — при паузе > askAfterMs, если автозавершение невозможно (прогресс ниже minProgress ИЛИ перо не правее конца); askAfterMs ≥ tEnd (проверка при создании политики, §7.6)
+    "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95,
+                "requireRightOfEnd": false, "askAfterMs": 6000 },   // у буквы требование «правее конца» не задано (Э); askAfterMs — как у слова (Э)
     "pauseStatsMinSamples": 10
   },
   "ovalClosedGap": 0.10,
@@ -1144,12 +1166,13 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
     "box1": "nextSession",
     "intervalsDays": { "2": 2, "3": 4, "4": 8, "5": 16, "6": 30 },   // 6 — «30 дней и более» (М §8.3)
     "meaningExtraIntervalsDays": { "7": 60, "8": 120 },
-    "meaningLapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 }     // М §14.4
+    "lapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 },           // М §8.3: `wrong` → коробка 1, из коробок 4–6 — коробка 2; общее правило, в том числе для `write:word` (v1.3.2)
+    "meaningLapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 }     // М §14.4: у карточки значения «из коробок 4–8»
   },
   "vocab": {                                                      // М §14; всё — [Э], если не оговорено
     "newPerWeekMax": 10,                  // §14.8 (до 2 за занятие — thresholds.activeWords.newPerSessionMax)
     "newPerSessionInC3": 1,               // §14.8
-    "maxNewPerTheme": 1,                  // #46, D57; категория = themes слова
+    "maxNewPerTheme": 1,                  // #46, D57; категория = themes слова; имя ключа — вопрос В15 (М §14.5 п.3: категории слов)
     "minTasksBetweenE37AndE38": 3,        // §14.3
     "e38Options": [3, 4],                 // E38
     "stage2HintLetters": [1, 2],          // §14.3: первые 1–2 буквы
@@ -1226,6 +1249,8 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
   ]
 }
 ```
+
+Ключи переопределений — полные ключи снимка (имя файла + путь): `feedback.showCyrillicDoubleOnIntro`, `feedback.instantCues`. Пока ключей в `feedback.json` нет (их добавляет задача потребителя, T1.30, вместе со схемой), такие условия не загрузятся — это следствие строгого переопределения; пример живёт в тестах T1.17, а в поставке `conditions` и `assignments` пусты. Назначение действует от даты `from` (включительно); даты окончания нет (вопрос В14). Два назначения, которые могут сработать вместе и задают один ключ разными значениями, — ошибка загрузки.
 
 `ExperimentResolver.Resolve(profile, item, date)` → `ExperimentConditions` (список id + переопределения). Конфигурация берётся слоем поверх снимка сессии для этого элемента. Условия передаются в `TaskSpec` и `FeedbackContext` и пишутся в попытку.
 
@@ -1418,7 +1443,7 @@ sequenceDiagram
     Ex->>Host: Present(PlayAudio word/cat, голос по seed) + кнопка «Ещё раз»
     Host-->>Ex: конец звука = начало латентности
     Ex->>Host: CaptureInkAsync(без модели, сигналов нет (L0), CompletionPolicy.Word(PauseStats))
-    Note over Host: прогресс — по цели и до 3 гипотезам другой длины. Пауза > 6 с при прогрессе < 90% — «Дописал?»
+    Note over Host: прогресс — по цели и до 3 гипотезам другой длины. Пауза > 6 с, если автозавершение невозможно (прогресс < 90% или перо не правее конца), — «Дописал?»
     Host-->>Ex: InkAttempt
     Ex->>Les: Evaluate(target "cat", Mode=Dictation)
     Les->>Les: HypothesisRuleSet из hypotheses.json + traps.json (глифы-заменители, алфавит вставок)
@@ -1675,11 +1700,29 @@ public interface IExerciseScenario
     Task<ExerciseResult> RunAsync(TaskSpec task, ExerciseContext ctx, IExerciseHost host, CancellationToken ct);
 }
 
-/// Контекст без IO: знания по целевым элементам, параметры упражнения, конфигурация, попытки этой сессии (для E05/E06),
-/// история подсказок, статистика пауз (FR-4), фасад оценки (вызов уходит в Application).
-public sealed record ExerciseContext(KnowledgeView Knowledge, ExerciseParams Params, ConfigSnapshot Config,
-    SessionInkMemory SessionInk, HintHistory Hints, PauseStats Pauses, IEvaluationGateway Evaluation, CurriculumView Curriculum);
+/// Контекст без IO: знания по целевым элементам, параметры упражнения, попытки этой сессии (для E05/E06),
+/// история подсказок, статистика пауз (FR-4), числа завершения попытки (`Completion`), шов оценки.
+public sealed record ExerciseContext
+{
+    public required KnowledgeView Knowledge { get; init; }        // MemoryDelay(ItemRef) — пауза «запомни» (E04)
+    public required ExerciseParams Params { get; init; }
+    public required SessionInkMemory SessionInk { get; init; }
+    public required HintHistory Hints { get; init; }
+    public required PauseStats Pauses { get; init; }
+    public required CurriculumView Curriculum { get; init; }
+    public required CompletionConfig Completion { get; init; }    // v1.3.2: числа FR-4 из thresholds.json (§3.6)
+    public required IAttemptEvaluationSeam Evaluation { get; init; }   // ВРЕМЕННЫЙ шов; в T0.9b заменяется на IEvaluationGateway (ломающая правка контракта)
+}
 
+/// Временный шов оценки (до T0.9b): сценарий не знает ни оценщика, ни Application. Возвращает факты попытки и план обратной связи.
+public interface IAttemptEvaluationSeam { Task<AttemptAssessment> AssessAsync(TaskSpec task, InkAttempt ink, AttemptEvaluationMode mode, CancellationToken ct); }
+public enum AttemptEvaluationMode { Trace, Copy, Memory, Dictation }
+public sealed record AttemptAssessment(IReadOnlyList<AttemptFacts> Facts, FeedbackPlan? Feedback);   // AttemptAssessment.None — без фактов
+
+/// Порт ожидания: в проде — Task.Delay, в тестах — мгновенно. Сценарий и ExerciseSteps ждут только через него.
+public interface IExerciseDelay { Task DelayAsync(TimeSpan duration, CancellationToken ct); }
+
+/// После T0.9b: фасад оценки в Application (целевой контракт; в v1-draft вместо него шов выше).
 public interface IEvaluationGateway { Task<EvaluationResult> EvaluateAsync(EvaluationTargetSpec target, InkAttempt ink, EvaluationMode mode, CancellationToken ct); }
 
 public interface IExerciseHost
@@ -1700,16 +1743,51 @@ public interface IExerciseHost
 /// Вид политики завершения: Letter | Word | Phrase | Sequence (фраза и спринт: E21, E22, E24, E25).
 /// Политика завершения (М FR-4): чистая функция, тестируется на логах с длинными паузами.
 public sealed record CompletionPolicy(CompletionKind Kind, TimeSpan TEnd, double MinProgress, bool RequireRightOfEnd,
-    TimeSpan AskAfter, double AskIfProgressBelow, bool DoneButton, bool RestartButton, TimeSpan? Timer, bool AllowGiveUp = false)   // AllowGiveUp — кнопка «Не помню» (E39, v1.3); нажатие даёт InkCompletion.GiveUp в результате CaptureInkAsync
+    TimeSpan AskAfter, bool DoneButton, bool RestartButton, TimeSpan? Timer, bool AllowGiveUp = false)   // AllowGiveUp — кнопка «Не помню» (E39, v1.3); нажатие даёт InkCompletion.GiveUp в результате CaptureInkAsync
 {
-    public static CompletionPolicy ForWord(PauseStats stats, CompletionConfig cfg);   // T_end = clamp(max(min, k·медиана), ≤ max)
+    public static CompletionPolicy ForWord(PauseStats stats, CompletionConfig cfg);   // T_end = clamp(max(min, k·медиана), ≤ max); при Samples < PauseStatsMinSamples — нижняя граница
     public static CompletionPolicy ForLetter(PauseStats stats, CompletionConfig cfg);
-    public CompletionDecision Decide(TimeSpan sincePenUp, LiveProgress progress);    // Continue | Complete | Ask
+    public static CompletionPolicy ForSequence(TimeSpan timer);                       // спринт: только таймер, без «Готово» и «Заново»
+    public CompletionDecision Decide(TimeSpan sincePenUp, LiveProgress progress);    // чистая функция: Continue | Complete | Ask (см. §7.6)
+    public CompletionPolicy Validate();                                               // AskAfter ≥ TEnd, TEnd > 0, Timer > 0; то же — в конструкторе (для `with` вызывать явно)
+    public bool IsTimerExpired(TimeSpan sinceStart);                                  // Timer is not null && sinceStart ≥ Timer
+}
+
+public enum CompletionDecision { Continue, Complete, Ask }
+public readonly record struct LiveProgress(double Fraction, bool RightOfEnd);          // живой прогресс (§6.5) и «перо правее конца»
+public sealed record PauseStats(int Samples, TimeSpan? Median);                       // PauseStats.Empty; обновляет Learner после сессии
+public sealed record KindCompletionConfig(TimeSpan TEndMin, double TEndMedianFactor, TimeSpan TEndMax,
+    double MinProgress, bool RequireRightOfEnd, TimeSpan AskAfter);
+public sealed record CompletionConfig(KindCompletionConfig Word, KindCompletionConfig Letter, int PauseStatsMinSamples);   // из thresholds.json, блок `completion` (§3.6)
+
+/// Автомат завершения попытки (FR-4) для хоста. Время — только `IMonotonicClock`; НЕ потокобезопасен: все вызовы — из одного потока
+/// хоста (UI), `Poll` — по его таймеру. Политику проверяет `Validate()` в конструкторе.
+public sealed class CompletionTracker
+{
+    public CompletionTracker(CompletionPolicy policy, IMonotonicClock clock);
+    public InkCompletion? Reason { get; }       // null, пока попытка идёт; после завершения не меняется
+    public bool AskVisible { get; }             // «Дописал?» на экране
+    public int Restarts { get; }
+    public bool CanRestart { get; }             // RestartButton && перо поднято && попытка не завершена
+    public void Start();                        // старт таймера спринта; PenDown/Poll вызывают его сами
+    public void PenDown();                      // скрывает вопрос
+    public void PenUp();
+    public void PenCancel();                    // потеря пера в опущенном состоянии (потерян захват, перо ушло с холста); для автомата равно PenUp
+    public void KeepWriting();                  // «Пишу дальше»: скрыть вопрос, пауза отсчитывается заново
+    public bool Restart();                      // «Заново»: Restarts++, пауза сбрасывается; Reason и таймер спринта не трогает; false, если нельзя
+    public void Done();                         // → DoneButton; без кнопки в политике — InvalidOperationException
+    public void ConfirmAsk();                   // «Готово» в вопросе → AskedConfirmed
+    public void GiveUp();                       // → GiveUp; без AllowGiveUp — InvalidOperationException
+    public CompletionDecision Poll(LiveProgress progress);   // Timer → Timer; пауза → Pause; Ask → AskVisible = true
 }
 
 public sealed record AttemptRecord(TaskId Task, int AttemptNo, string ExerciseCode, ItemRef Target, SupportLevel Level,
     DateTimeOffset StartedAt, EvaluationSummary? Summary, ResponseSummary? Response, IReadOnlyList<AttemptFacts> Facts,   // ResponseSummary определяется в T0.9b
     FeedbackPlan? Feedback, bool HintUsed, bool ShowAgainUsed, int Restarts, InkCompletion? Completion);
+// В коде T1.25 запись — record с required/init-свойствами; Summary и Response появятся в T0.9b.
+// Шаг ExerciseSteps.WriteEvaluateFeedbackAsync(task, ctx, host, spec, mode, attemptNo, ct) получает номер попытки от сценария (v1.3.2).
+// «Заново» не создаёт новой записи: Restarts растёт в той же попытке. InkCompletion.Cancelled (прерывание, потеря устройства) в зачётные попытки не входит;
+// правило остановки серии (ExerciseSteps.PolicySaysStop): «Не помню» (GiveUp) и попытка без фактов оценки не считаются успешными.
 
 public sealed record ExerciseResult(TaskId Task, IReadOnlyList<AttemptRecord> Attempts, ExerciseEndReason End,
     IReadOnlyList<FollowUpAction> FollowUps);   // Requeue(2–4), RetryNowOnce(U0), InsertExercise(E18|E06|E10|E32), RaiseSupport, DeferItem
@@ -1754,6 +1832,8 @@ public sealed class MemoryWriteScenario(ExerciseSteps steps) : IExerciseScenario
   "E33": { "stages": [ { "weeks": [2, 4], "mode": "pointNext" }, { "weeks": [5, 7], "mode": "fillGaps" }, { "weeks": [8, 9], "mode": "fromMemory" } ] }
 }
 ```
+
+Загрузка (`ExerciseParamsLoader.Load(IContentSource, catalogCodes)`, путь `exercises/params.json`): корень — объект со `schema`; каждый ключ, кроме `schema`, — код из каталога (§5.5), значение — объект; иное — `ExerciseParamsException`. `ExerciseParams.For<T>(code)` разбирает блок через отдельный `ExerciseParamsJsonContext` (source-generated, camelCase, регистр имён строгий, **неизвестный ключ — ошибка**, обязательные поля обязательны); тип параметров упражнения регистрируется в этом контексте. Опечатка в `params.json` поэтому падает при первом обращении, а не молча берёт умолчание.
 
 ### 5.5. Сопоставление 42 кодов упражнений с примитивами
 
@@ -2135,7 +2215,7 @@ flowchart TD
   - стабильные сортировки с явным tie-break;
   - суммирование в фиксированном порядке.
 - **Снимки корпуса** (§10.2) хранят решения и метрики с допусками, а не полный JSON. В CI фиксируется образ раннера.
-- **Версии:** `EvaluatorVersion` (semver) повышается при любом изменении чисел. `ConfigHash` идентифицирует снимок `scoring.json` и стилей. Кеш эталонов потокобезопасен, значения неизменяемы, ключ — (стиль, версия стиля, `ConfigHash`, последовательность глифов) (A33).
+- **Версии:** `EvaluatorVersion` (semver) повышается при любом изменении чисел. `ConfigHash` оценщика — хеш **файла** `scoring` (`HashOf("scoring")`) и стилей, а не всего снимка: правка `learner.json` его не меняет. Кеш эталонов потокобезопасен, значения неизменяемы, ключ — (стиль, версия стиля, `ConfigHash` оценщика, последовательность глифов) (A33).
 - **Переоценка истории** (`pfl reeval`) возможна только по записям, сделанным при согласии (`ink_blobs`, `recordings/`), и по корпусу взрослых.
 
 ### 6.7. Калибровка порогов
@@ -2279,9 +2359,11 @@ Wintab (WintabDN, MIT) в план не входит. Вернуться к не
   - (а) перо поднято дольше `T_end = clamp(max(tEndMin, k · медиана пауз ребёнка в этом виде упражнения), ≤ tEndMax)`. Для слова — `max(2,5 с; 3 × медиана) ≤ 6 с`, для буквы — `max(1,2 с; 3 × медиана)`. Медиана берётся из `pause_stats` (`Learner` обновляет после каждой сессии), при малом числе наблюдений — нижняя граница;
   - (б) прогресс ≥ 90% (буква — 95%), по максимуму из цели и гипотез другой длины (§6.5);
   - (в) последнее касание правее предполагаемого конца слова.
-- **«Дописал?»** — если пауза > 6 с, а прогресс < 90%. Мягкий вопрос с кнопками «Готово» и «Пишу дальше»; вопрос исчезает, как только ребёнок продолжает писать. Слово никогда не обрывается насильно.
-- **«Заново»** — в зоне кнопок, неактивна, пока перо опущено. Очищает холст; попытка помечается `cancelled`, не штрафуется, `Restarts + 1`. После двух нажатий подряд в одной попытке над строкой появляется подсказка «Посмотри ещё раз» (повтор анимации).
-- Спринт — только таймер.
+- **«Дописал?»** — если пауза после отрыва пера > `AskAfter` (по умолчанию 6 с) и автозавершение невозможно: прогресс ниже порога **или** перо не правее конца слова. Случай «прогресс есть, последнее касание левее конца» (отложенная точка, перекладина) иначе зависал бы — ни завершения, ни вопроса. `AskAfter` ≥ `T_end` — проверяется при создании политики. Мягкий вопрос с кнопками «Готово» и «Пишу дальше»; вопрос исчезает, как только ребёнок продолжает писать. Слово никогда не обрывается насильно.
+- **«Заново»** — в зоне кнопок, неактивна, пока перо опущено. Очищает холст и **продолжает ту же попытку**: `Restarts + 1`, штрихи сбрасываются, слот попытки не расходуется, таймер спринта не сбрасывается, штрафа нет. `InkCompletion.Cancelled` — только прерывание упражнения или потеря устройства; в зачётные попытки не входит. После двух нажатий подряд в одной попытке над строкой появляется подсказка «Посмотри ещё раз» (повтор анимации).
+- **Потеря пера в опущенном состоянии** (потерян захват указателя, перо ушло с холста) — событие `PenCancel`; для автомата завершения равно отрыву пера.
+- Спринт — только таймер; кнопки «Готово» у него нет (`CompletionPolicy.ForSequence`).
+- Автомат — `CompletionTracker` (§5.3): монотонные часы (`IMonotonicClock`), не потокобезопасен, вызывается из одного потока хоста.
 - Причина завершения и `T_end` пишутся в `AttemptRecord` и лог.
 
 ### 7.7. Потеря устройства
@@ -2471,7 +2553,7 @@ JSON-каталоги `content/locales/<lang>.json` (ADR-013) — новый я�
 | Синтетика | `Evaluation.Tests` + `Testing.SynthInk` | реализация находит ровно внесённую ошибку (регрессия, **не** go/no-go) | каждый PR |
 | Корпус (реальные данные) | `Evaluation.Corpus` | решения на записях взрослых (а при согласии — детей) с допусками; метрики §6.8 | каждый PR (корпус взрослых), nightly (полный) |
 | Визуальные | `pfl render` → SVG | глифы, все пары, слова, листы | артефакт CI + `needs-human` |
-| Сценарии домена | `Learner.Tests`, `Lesson.Tests` | таблицы М §7–8, сценарии упражнений (42 кода) на `ScriptedExerciseHost`, снимки планов с фиксированным seed | каждый PR |
+| Сценарии домена | `Learner.Tests`, `Lesson.Tests` | таблицы М §7–8, сценарии упражнений (42 кода) на `ScriptedExerciseHost` (скрипт ожидаемых вызовов; ответ — значение или функция от спецификации, например «выбери верный по `CorrectIndex`»; `ExpectThrows(kind, exception)` — отмена и потеря устройства; `AssertCompleted()`; строгий режим показов — любой лишний или пропущенный `PresentAsync` это `ScriptMismatchException`, мягкий — показы записываются, но скрипт не двигают; `CurrentStimulus`/`VisibleParts`), снимки планов с фиксированным seed | каждый PR |
 | Симуляция курса | `pfl simulate` | §10.6 | каждый PR (быстрый режим), nightly (полный) |
 | Контент | `pfl validate` | схемы, семантика, единственный владелец ключа, каталог E-кодов ↔ сценарии, «пары ловушек не в одном блоке» | каждый PR |
 | Архитектура | `Architecture.Tests` | R1–R9; потребители не ссылаются на `EvaluationDetail` | каждый PR |
@@ -2794,7 +2876,7 @@ flowchart LR
 | T1.14 | Данные пакета: блоки B1–B3 | content | `pfl validate` зелёный | T1.12 | `needs-human` (сверка методистом) |
 | T1.15 | Данные пакета: B4–B7, заглавные, рифмы, гласные, ловушки, гипотезы, графемы, темы, диагностика, итог, листы | content | `pfl validate` зелёный | T1.12 | `needs-human` |
 | T1.16 | Строки RU/EN | content/locales, Application | проверки CI §8.2 | T0.9a | `needs-human` (вычитка) |
-| T1.17 | Конфигурация (§3.6), владелец ключа, `ExperimentResolver` | content/config, Core, Tools.Cli | каждый ключ — в одном файле (тест валидатора); снимок и хеш; разрешение условий эксперимента (табличный тест) | T0.9a | ∥ |
+| T1.17 | Конфигурация (§3.6), владелец ключа, `ExperimentResolver` | content/config, Core, Tools.Cli | каждый ключ — в одном файле (тест валидатора); снимок, общий хеш и хеш на файл; строгое переопределение; разрешение условий эксперимента (табличный тест); `pfl validate-config` (в том числе загрузчик `scoring.json`) | T0.9a | ∥ |
 | **Модель знаний** | | | | | |
 | T1.18 | Карточки, Leitner, классификатор исхода (две оси, мягкие процессные ошибки) | Learner | табличные тесты М §8.3 | T0.9a, T1.17 | — |
 | T1.19 | `AttemptFactsBuilder` и неявное зачисление | Learner | диктант — две оси, копирование — исполнение, только готовые карточки, раз в день; бумага не меняет коробки | T1.18 | — |
@@ -2804,7 +2886,7 @@ flowchart LR
 | T1.23 | `BlockGate` и `CourseCalendar` | Learner | скользящий шлюз; мягкий шлюз; ускорение ≤ 1 недели; заглавные по событию B6; сокращённый трек; итог по событию; продление до 16 | T1.20, T1.17 | — |
 | T1.24 | Сводные показатели и алерты | Learner | М §9.3 и М §9.7: табличные тесты | T1.19 | ∥ |
 | **Урок** | | | | | |
-| T1.25 | Ядро упражнений | Lesson.Exercises, Testing | примитивы, `IExerciseHost`, `ScenarioRegistry`, `ExerciseSteps`, `params.json`, `ScriptedExerciseHost`, `CompletionPolicy` (FR-4: тесты на логах с длинными паузами) | T0.9a | — |
+| T1.25 | Ядро упражнений | Lesson.Exercises, Testing | примитивы, `IExerciseHost`, `ScenarioRegistry`, `ExerciseSteps`, `params.json`, `ScriptedExerciseHost`, `CompletionPolicy` и `CompletionTracker` (FR-4: тесты на логах с длинными паузами) | T0.9a | — |
 | T1.26 | Моторные сценарии: E01–E06, E10, E11, E23, E29 | Lesson.Exercises | каждый сценарий исполняется на фейк-хосте (тест на код) | T1.25 | — |
 | T1.27 | Письмо по звуку и словам: E07–E09, E12, E13, E15–E18, E20 | Lesson.Exercises | то же; U0 → одна повторная попытка (E16) | T1.25 | ∥ T1.26 |
 | T1.28 | Чтение и звуки: E14, E14a, E19, E21, E22, E26, E32, E33, E36 | Lesson.Exercises | то же | T1.25 | ∥ |
@@ -2828,7 +2910,7 @@ flowchart LR
 | **Трек словаря (v1.3)** | | | | | |
 | T1.44 | Вторая карточка слова `recall:meaning>word`, коробки 7–8, `leitner` и `vocab` в `learner.json`, неявное зачисление E39 | Learner | табличные тесты §10.5 (две карточки, коробки 7–8, лимит 20 по `write:word`, «Не помню») | T1.18, T1.19 | — |
 | T1.45 | `SpellingErrorClassifier` | Learner | табличные тесты: пропуск, замена, диграф, немая буква, стечение; новых `ErrorCode` нет (golden-снимки не меняются) | T1.19 | ∥ T1.44 |
-| T1.46 | Схема контента v1.3 (`images`, `examples`, `mnemonic`, `sound-cards.json`, `media.json` по файлам) и правила `pfl validate` | Curriculum, Tools.Cli | валидатор: пути существуют и описаны в `media.json`; ≥ 2 контекста у слов трека; повышена версия пакета | T1.12 | — |
+| T1.46 | Схема контента v1.3 (`images`, `examples`, `mnemonic`, `sound-cards.json`, `media.json` по файлам) и правила `pfl validate` | Curriculum, Tools.Cli | валидатор: пути существуют и описаны в `media.json`; ≥ 2 контекста у слов трека; предупреждение о пустом `images` у слова трека; повышена версия пакета; сначала — определение «слова трека» (В12, §13.2) | T1.12 | — |
 | T1.47 | Сценарии E37, E38, E39, E41 и `WordEncounterPlan`; `RevealAnswer`, `AllowGiveUp`, параметры `ShowImage`/`PlayAudio` | Lesson.Exercises, Lesson.Session | каждый сценарий на `ScriptedExerciseHost`; сценарные тесты §4.11 на `pack-mini` | T1.25, T1.44, T1.46 | — |
 | T1.48 | Симуляция нагрузки с карточками значения | Testing, Tools.Cli | проверки (3), (4), (6), (7) §10.6 зелёные на `pack-mini` | T1.34, T1.47 | `needs-human` (разбор результата методистом) |
 
@@ -2955,6 +3037,10 @@ flowchart LR
 | В9 | Микрофон (М Q8): запись себя и прослушивание рядом с образцом | ядро без аудиовхода (R3, §11.2) | не в ядре; вернуться после пилота |
 | В10 | Взрослый режим трека словаря (М Q9) | границы v1 | отложить; в архитектуре не реализуется |
 | В11 | Объём словаря первого года и доля слов вне учебника (М Q10) | размер пакета, K18 | ориентир школьной программы 200 / 350 / 500 слов к концу 2 / 3 / 4 класса; темп до 10 новых слов в неделю его покрывает |
+| В12 | Какие слова пакета входят в трек словаря (E37–E39). Методика §14 критерия не задаёт: §14.3 — «допуск слова к E39 — как к диктанту (§8.4, п. 5)», §14.8 — «до 2 новых слов за занятие», а какие слова прил. A вообще участвуют, не сказано | T1.46 (≥ 2 контекста, предупреждение о пустом `images` — только для слов трека), объём картинок §3.3.1, K18 | пока считать словом трека любое слово с `dictation: true` (не `heart`); критерий — решение заказчика, поле в данных пакета, не в коде |
+| В13 | Допуски процесса и высота соединения: в V0 `scoring.json` — `process.startTolerance` = 0,55 и `joins.highMinHeight` = 0,7; методика §8.5 — ≤ 0,35 x-height (L4–L2) / ≤ 0,30 (L1–L0) и ≥ 0,85 | значения влияют на эталонные снимки оценщика (golden), на `form` и P1 | оставить V0 до калибровки (T4.8); решение и пересъёмка снимков — за заказчиком |
+| В14 | У назначений эксперимента нет даты окончания (`assignments[].from` только): условие действует «с даты» навсегда | пилот H2b/H5 (М §12.2), A21 | снимать условие правкой файла; при необходимости добавить `to` |
+| В15 | Ключ `learner.vocab.maxNewPerTheme` назван по темам, а М §14.5 п.3 ограничивает по **категориям** слов (цвета, числа, животные; «тема» — ситуация выбора ребёнка) | `WordEncounterPlan`, T1.44 | переименовать при реализации (например, `maxNewPerCategory`) и брать категорию из `themes` слова |
 
 ---
 
@@ -3078,3 +3164,4 @@ flowchart LR
 | Тесты и симуляция с карточками значения | §10.5, §10.6 | М: перепрогнать нагрузку §8.3 |
 | Задачи T1.44–T1.48, T3.15–T3.17; T3.13 — сверка с М v1.3; риски K18–K20; вопросы В8–В11 | §12, §13 | трек словаря |
 | v1.3.1 — уточнение контрактов по ревью T0.9a: статус «v1-draft» до T0.9b, перенос портов хранения в T1.35; 13 значений `card_kind`; `InkCompletion.GiveUp`; поля `AttemptFacts`; `WaitContinueAsync`, `StimulusSet`, `ReplaySource`, `ShowImage` по `ItemRef`, `AudioKey` без суффикса голоса; `ItemRef.Sound/None`, `ToItemId()`; виды `CompletionKind` | §3.5, §3.7, §4.1, §5.2, §5.3, §12.1, §12.3 | ревью T0.9a (PR №13) |
+| v1.3.2 — синхронизация с кодом T1.12, T1.17, T1.25 по ревью: завершение попытки (вопрос «Дописал?» при невозможности автозавершения, `AskAfter` ≥ `TEnd`, «Заново» — та же попытка, спринт без «Готово», `PenCancel`, правило серии, `CompletionTracker` на `IMonotonicClock`); типы T1.25 (`CompletionTracker`, `CompletionDecision`, `LiveProgress`, `CompletionConfig`, `PauseStats`, `IExerciseDelay`, `IAttemptEvaluationSeam`, `ExerciseParamsJsonContext`); ключи конфигурации с именем файла, хеши по файлам, строгое переопределение, `process` — в `scoring.json`, замены блоков `scheduler.json`, правило `leitner.lapseBox`; контент-пакет: `complexityClasses`, таблица «файл → схема → форма», заглавные, медиа, `pack.file.unchecked`; открытые вопросы В12–В15 | §3.3, §3.3.1, §3.6, §5.3, §5.4, §6.6, §7.6, §10.1, §12.4, §13.2 | ревью T1.12 (PR №16), T1.17 (PR №15), T1.25 (PR №17) |
