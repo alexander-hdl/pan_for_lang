@@ -338,9 +338,6 @@ public class SupportTests
         ConfigException missing = Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(Modified(("\"maxDownStepsPerSession\"", "\"maxDownStepsPerSessionX\""))));
         Assert.Contains("maxDownStepsPerSession", missing.Message);
         Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(Modified(("\"upAfterProcessErrorsInRow\": 2", "\"upAfterProcessErrorsInRow\": \"two\""))));
-        // Ключа окна в thresholds.json и схеме пока нет (добавит оркестратор): чтение даёт ConfigException со своим ключом.
-        ConfigException noWindow = Assert.Throws<ConfigException>(() => PauseLedgerConfig.FromSnapshot(LeitnerTestSupport.RealSnapshot()));
-        Assert.Contains("pauseStatsWindowSamples", noWindow.Message);
     }
 
     [Theory]
@@ -357,9 +354,17 @@ public class SupportTests
 
     // --- паузы ---
 
-    // Окно задаём напрямую: ключа нет в схеме, загрузчик конфигурации его не примет. Порог паузы — из настоящего снимка.
+    // Окно задаём напрямую; порог паузы — из настоящего снимка.
     private static PauseLedger Ledger(int window = 5, int? minPauseMs = null) =>
         PauseLedger.Create(new PauseLedgerConfig(window, minPauseMs ?? LeitnerTestSupport.RealSnapshot().GetInt(SupportConfigKeys.PauseInsideWordMs)));
+
+    [Fact]
+    public void PauseLedgerConfig_ReadsRealSnapshot()
+    {
+        PauseLedgerConfig c = PauseLedgerConfig.FromSnapshot(LeitnerTestSupport.RealSnapshot());
+        Assert.Equal(40, c.WindowSamples);
+        Assert.Equal(250, c.MinPauseMs);
+    }
 
     [Fact]
     public void Pauses_EmptyAndSingle()

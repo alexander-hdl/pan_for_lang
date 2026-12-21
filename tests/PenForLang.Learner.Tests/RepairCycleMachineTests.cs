@@ -9,14 +9,19 @@ public class RepairCycleMachineTests
     private const int MaxSlots = 6;
     private static readonly DateOnly D0 = new(2026, 3, 10);
 
-    // Ключи slowCorrectInRow и maxSlotsPerCycle в content/config появятся при слиянии; тесты задают их в своём снимке.
     private static ConfigSnapshot Cfg(Action<Dictionary<string, string>>? edit = null)
     {
         var values = RealSnapshot().Values.ToDictionary(p => p.Key, p => p.Value);
-        values[RepairCycleConfig.SlowCorrectInRowKey] = "3";
-        values[RepairCycleConfig.MaxSlotsPerCycleKey] = MaxSlots.ToString(System.Globalization.CultureInfo.InvariantCulture);
         edit?.Invoke(values);
         return ConfigSnapshot.FromRawValues(values);
+    }
+
+    [Fact]
+    public void RepairCycleConfig_ReadsRealSnapshot()
+    {
+        RepairCycleConfig c = RepairCycleConfig.FromSnapshot(RealSnapshot());
+        Assert.Equal(3, c.SlowCorrectInRow);
+        Assert.Equal(MaxSlots, c.MaxSlotsPerCycle);
     }
 
     private static readonly RepairCycleMachine Machine = RepairCycleMachine.FromSnapshot(Cfg());

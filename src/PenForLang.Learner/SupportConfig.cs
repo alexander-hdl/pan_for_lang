@@ -24,7 +24,7 @@ public static class SupportConfigKeys
     /// <summary>Раздел порогов формы по статусам.</summary>
     public const string FormForCorrectPrefix = "thresholds.formForCorrect";
 
-    /// <summary>Сколько последних отсчётов пауз хранится на вид упражнения (ключ добавляется в <c>thresholds.json</c> при слиянии).</summary>
+    /// <summary>Сколько последних отсчётов пауз хранится на вид упражнения (<c>thresholds.json</c>, схема).</summary>
     public const string PauseStatsWindowSamples = "thresholds.completion.pauseStatsWindowSamples";
 
     /// <summary>Порог паузы внутри слова, мс: более короткие промежутки между штрихами паузами не считаются.</summary>

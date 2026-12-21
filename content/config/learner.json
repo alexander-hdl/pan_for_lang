@@ -45,6 +45,8 @@
     "delayedCheck": { "weeks": [6, 12], "recentWords": 10, "recentAgeWeeks": [1, 2], "olderWords": 10, "olderAgeWeeks": 4 },   // §14.9
     "voices": { "encounter": "fixed", "dictation": "rotate", "soundDiscrimination": "rotate" }   // D54; E38 и повторы E39 — М не уточняет (уточнить)
   },
-  "repairCycle": { "triggerSessionsWithProcessError": 2, "speedCheckAfterDays": 2, "flagAfterCycles": 3 },   // М §4.5
+  "repairCycle": { "triggerSessionsWithProcessError": 2, "speedCheckAfterDays": 2, "flagAfterCycles": 3,
+                   "slowCorrectInRow": 3,   // §4.7: 3 верных подряд в медленном исполнении открывают «вперемешку»
+                   "maxSlotsPerCycle": 6 },   // Э: решение оркестратора, вопрос методисту открыт; лимит слотов цикла исправления
   "idealLearnerCheck": { "masteredWithinSessions": 4, "block1WithinSessions": 7 }   // проверка симуляции (М §12.1)
 }

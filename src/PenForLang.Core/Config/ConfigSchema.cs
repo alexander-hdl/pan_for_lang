@@ -38,6 +38,7 @@ public static class ConfigSchema
         thresholds completion.letter.requireRightOfEnd bool
         thresholds completion.letter.askAfterMs int
         thresholds completion.pauseStatsMinSamples int
+        thresholds completion.pauseStatsWindowSamples int
         thresholds ovalClosedGap num
         thresholds support.downAfterCorrectInRow int
         thresholds support.upAfterProcessErrorsInRow int
@@ -150,6 +151,8 @@ public static class ConfigSchema
         learner repairCycle.triggerSessionsWithProcessError int
         learner repairCycle.speedCheckAfterDays int
         learner repairCycle.flagAfterCycles int
+        learner repairCycle.slowCorrectInRow int
+        learner repairCycle.maxSlotsPerCycle int
         learner idealLearnerCheck.masteredWithinSessions int
         learner idealLearnerCheck.block1WithinSessions int
         course nominalWeeks int

@@ -22,12 +22,12 @@ public sealed record RepairCycleConfig
 
     /// <summary>
     /// Ключ: сколько верных подряд в медленном исполнении открывают «вперемешку» (§4.7: «3 верных подряд»).
-    /// Обязательный; в <c>learner.json</c> и схему его добавляет оркестратор при слиянии.
+    /// Обязательный (<c>learner.json</c>, схема).
     /// </summary>
     public const string SlowCorrectInRowKey = Prefix + ".slowCorrectInRow";
 
     /// <summary>
-    /// Ключ: наибольшее число слотов исправления в одном цикле. Обязательный; в <c>learner.json</c> и схему его добавляет оркестратор.
+    /// Ключ: наибольшее число слотов исправления в одном цикле. Обязательный (<c>learner.json</c>, схема).
     /// Решение оркестратора, вопрос методисту открыт: без лимита цикл застревает на этапах без проверки скоростью.
     /// </summary>
     public const string MaxSlotsPerCycleKey = Prefix + ".maxSlotsPerCycle";
