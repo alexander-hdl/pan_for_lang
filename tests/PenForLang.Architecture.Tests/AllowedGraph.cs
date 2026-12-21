@@ -37,7 +37,9 @@ public static class AllowedGraph
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation",
                 Prefix + "Platform.Windows", Prefix + "Wpf.Controls", Prefix + "Infrastructure",
             ],
-            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson"],
+            // Testing → Application: шлюз оценки (EvaluatorGateway) реализует порт IAttemptEvaluator из Application и нужен также pfl simulate.
+            // В продукте тот же класс перенесёт корень композиции App.Wpf (он вправе ссылаться на Evaluation); Application на Evaluation ссылаться не вправе.
+            [Prefix + "Testing"] = [Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Lesson", Prefix + "Application"],
             [Prefix + "Tools.Cli"] =
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Testing",
