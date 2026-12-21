@@ -42,7 +42,7 @@ public static partial class PackValidator
         CheckTrapPairs(pack, order, result);
         CheckSoundCards(pack, result);
         CheckPhrases(pack, result);
-        CheckAudio(pack, options, result);
+        CheckAudio(source, pack, options, result);
         CheckMedia(source, pack, result);
         CheckExerciseCatalog(pack, options, result);
     }
@@ -67,6 +67,11 @@ public static partial class PackValidator
         if (!VersionPattern().IsMatch(m.Version))
         {
             result.Error(file, "version", "pack.version.invalid", $"version '{m.Version}' must be MAJOR.MINOR.PATCH");
+        }
+
+        if (m.AudioCompleteness is not (PackManifest.AudioCompletenessFull or PackManifest.AudioCompletenessPartial))
+        {
+            result.Error(file, "audioCompleteness", "pack.audioCompleteness.unknown", $"audioCompleteness '{m.AudioCompleteness}' must be '{PackManifest.AudioCompletenessFull}' or '{PackManifest.AudioCompletenessPartial}'");
         }
 
         if (m.AudioAccents.IsEmpty)
@@ -226,7 +231,14 @@ public static partial class PackValidator
 
                 if (word.Audio.IsEmpty)
                 {
-                    result.Error(file, at + ".audio", "word.audio.missing", $"word '{word.Id}' has no audio key");
+                    if (pack.Manifest.AudioCompleteness == PackManifest.AudioCompletenessPartial)
+                    {
+                        result.Warning(file, at + ".audio", "word.audio.empty", $"word '{word.Id}' has no audio key yet (the pack is marked audioCompleteness=partial)");
+                    }
+                    else
+                    {
+                        result.Error(file, at + ".audio", "word.audio.missing", $"word '{word.Id}' has no audio key");
+                    }
                 }
 
                 for (int j = 0; j < word.Audio.Length; j++)
@@ -237,6 +249,11 @@ public static partial class PackValidator
                 for (int j = 0; j < word.Examples.Length; j++)
                 {
                     CheckKeyFormat(word.Examples[j].Audio, "phrase", file, $"{at}.examples[{j}].audio", result);
+                }
+
+                if (!word.Imageable && !word.Images.IsEmpty)
+                {
+                    result.Error(file, at + ".images", "word.images.notImageable", $"word '{word.Id}' is marked imageable=false but has images");
                 }
 
                 if (word.Images.Length > MaxImagesPerWord)
@@ -453,7 +470,7 @@ public static partial class PackValidator
 
     // ---- полнота аудио ----
 
-    private static void CheckAudio(ContentPack pack, PackLoadOptions options, IssueList result)
+    private static void CheckAudio(IContentSource source, ContentPack pack, PackLoadOptions options, IssueList result)
     {
         if (pack.Audio is not { } manifest)
         {
@@ -474,17 +491,22 @@ public static partial class PackValidator
             {
                 result.Warning(manifestFile, $"clips[{i}].accent", "audio.accent.unlisted", $"accent '{clip.Accent}' of clip '{clip.Key}' is not in the pack's audioAccents");
             }
+
+            CheckClipFile(source, clip, options, manifestFile, i, result);
         }
+
+        bool partial = pack.Manifest.AudioCompleteness == PackManifest.AudioCompletenessPartial;
 
         // Точные ключи (слова, фразы, карточки звука) и «основы» (фонемы, названия букв: подойдёт любая версия #vN).
         var exact = new List<(string Key, string File, string At)>();
+        var wordKeys = new List<(string Key, string File, string At)>();
         var prefixes = new SortedSet<string>(StringComparer.Ordinal);
         foreach (LoadedWords loaded in pack.WordFiles)
         {
             for (int i = 0; i < loaded.File.Words.Length; i++)
             {
                 PackWord word = loaded.File.Words[i];
-                exact.AddRange(word.Audio.Select((k, j) => (k, loaded.Path, $"words[{i}].audio[{j}]")));
+                wordKeys.AddRange(word.Audio.Select((k, j) => (k, loaded.Path, $"words[{i}].audio[{j}]")));
                 exact.AddRange(word.Examples.Select((e, j) => (e.Audio, loaded.Path, $"words[{i}].examples[{j}].audio")));
                 foreach (WordGrapheme grapheme in word.Graphemes)
                 {
@@ -510,7 +532,8 @@ public static partial class PackValidator
 
         foreach (string accent in pack.Manifest.AudioAccents)
         {
-            foreach ((string key, string file, string at) in exact)
+            // Ключи слов (words[].audio) ведёт импорт вместе с манифестом: запись обязана быть даже в неполном пакете.
+            foreach ((string key, string file, string at) in wordKeys)
             {
                 if (!present.Contains((key, accent)))
                 {
@@ -518,13 +541,83 @@ public static partial class PackValidator
                 }
             }
 
+            foreach ((string key, string file, string at) in exact)
+            {
+                if (!present.Contains((key, accent)))
+                {
+                    ReportMissingClip(result, partial, file, at, $"accent '{accent}' has no clip for key '{key}'");
+                }
+            }
+
             foreach (string prefix in prefixes)
             {
                 if (!manifest.Clips.Any(c => c.Accent == accent && c.Key.StartsWith(prefix, StringComparison.Ordinal)))
                 {
-                    result.Error(manifestFile, string.Empty, "audio.clip.missing", $"accent '{accent}' has no clip for '{prefix}N'");
+                    ReportMissingClip(result, partial, manifestFile, string.Empty, $"accent '{accent}' has no clip for '{prefix}N'");
                 }
             }
+        }
+    }
+
+    private static void ReportMissingClip(IssueList result, bool partial, string file, string at, string message)
+    {
+        if (partial)
+        {
+            result.Warning(file, at, "audio.clip.pending", message + " (the pack is marked audioCompleteness=partial)");
+        }
+        else
+        {
+            result.Error(file, at, "audio.clip.missing", message);
+        }
+    }
+
+    /// <summary>Запись манифеста ↔ файл: формат хеша всегда; наличие файла и совпадение хеша — при <see cref="PackLoadOptions.VerifyAudioFiles"/>.</summary>
+    private static void CheckClipFile(IContentSource source, AudioClip clip, PackLoadOptions options, string manifestFile, int index, IssueList result)
+    {
+        string at = $"clips[{index.ToString(CultureInfo.InvariantCulture)}]";
+        bool hashFormatOk = Sha256Pattern().IsMatch(clip.Sha256);
+        if (!hashFormatOk)
+        {
+            result.Error(manifestFile, at + ".sha256", "audio.sha256.format", "sha256 must be 64 lowercase hex characters");
+        }
+
+        if (!options.VerifyAudioFiles)
+        {
+            return;
+        }
+
+        int slash = options.AudioManifestPath.LastIndexOf('/');
+        string audioRoot = slash < 0 ? string.Empty : options.AudioManifestPath[..(slash + 1)];
+        string path = audioRoot + clip.File;
+        try
+        {
+            ContentPath.Validate(path);
+        }
+        catch (ArgumentException)
+        {
+            result.Error(manifestFile, at + ".file", "audio.file.path", $"'{clip.File}' is not a valid relative path");
+            return;
+        }
+
+        if (!source.Exists(path))
+        {
+            result.Error(manifestFile, at + ".file", "audio.file.missing", $"clip '{clip.Key}': file '{path}' does not exist");
+            return;
+        }
+
+        if (!hashFormatOk)
+        {
+            return;
+        }
+
+        string? actual = TryHashOf(source, path);
+        if (actual is null)
+        {
+            result.Error(manifestFile, at + ".file", "file.unreadable", $"file '{path}' cannot be read");
+        }
+        else if (!string.Equals(actual, clip.Sha256, StringComparison.Ordinal))
+        {
+            result.Error(manifestFile, at + ".sha256", "audio.sha256.mismatch", $"clip '{clip.Key}': file '{path}' does not match its sha256");
         }
     }
 

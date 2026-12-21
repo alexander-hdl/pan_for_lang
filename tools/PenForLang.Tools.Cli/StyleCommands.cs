@@ -25,9 +25,11 @@ public static class StyleCommands
     {
         var directory = new Argument<string>("style-dir") { Description = "Style package directory, e.g. content/styles/zaner-bloser." };
         var command = new Command("validate", "Validate a style package with the loader: structure, invariants (strokes, continuity, anchors, keypoints, ...), label keys. JSON Schemas in schemas/ are checked by the test suite.");
+        var skipAudio = new Option<bool>("--skip-audio-files") { Description = "Content pack: do not compare audio files with audio/manifest.json (by default done when <content>/audio/clips exists)." };
         command.Arguments.Add(directory);
+        command.Options.Add(skipAudio);
         command.SetAction(parseResult =>
-            Validate(parseResult.GetRequiredValue(directory), parseResult.InvocationConfiguration.Output, parseResult.InvocationConfiguration.Error));
+            Validate(parseResult.GetRequiredValue(directory), parseResult.InvocationConfiguration.Output, parseResult.InvocationConfiguration.Error, parseResult.GetValue(skipAudio)));
         return command;
     }
 
@@ -85,11 +87,12 @@ public static class StyleCommands
     /// <param name="styleDirectory">Каталог стиль-пакета.</param>
     /// <param name="output">Вывод результата.</param>
     /// <param name="error">Вывод ошибок.</param>
-    public static int Validate(string styleDirectory, TextWriter output, TextWriter error)
+    /// <param name="skipAudioFiles">Контент-пакет: не сверять файлы звука с манифестом.</param>
+    public static int Validate(string styleDirectory, TextWriter output, TextWriter error, bool skipAudioFiles = false)
     {
         if (PackCommands.IsPackDirectory(styleDirectory))
         {
-            return PackCommands.Validate(styleDirectory, output, error);
+            return PackCommands.Validate(styleDirectory, output, error, skipAudioFiles);
         }
 
         if (!TryOpenPackage(styleDirectory, null, error, out DirectoryContentSource? source, out string? directory))

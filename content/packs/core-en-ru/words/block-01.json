@@ -1,0 +1,734 @@
+{
+  "schema": "pfl.words/1",
+  "words": [
+    {
+      "id": "ant",
+      "text": "ant",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "t",
+          "at": [
+            2
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "муравей"
+      },
+      "themes": [
+        "animals"
+      ],
+      "heart": false,
+      "complexity": "VCC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "an ant in sand",
+          "audio": "phrase/an-ant-in-sand#v1"
+        },
+        {
+          "en": "an ant in a tin",
+          "audio": "phrase/an-ant-in-a-tin#v1"
+        },
+        {
+          "en": "dad and an ant",
+          "audio": "phrase/dad-and-an-ant#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "and"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "ants",
+      "text": "ants",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "t",
+          "at": [
+            2
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "s",
+          "at": [
+            3
+          ],
+          "ph": "s"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "муравьи"
+      },
+      "themes": [
+        "animals"
+      ],
+      "heart": false,
+      "complexity": "VCCC",
+      "audio": [],
+      "images": [],
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "dad",
+      "text": "dad",
+      "graphemes": [
+        {
+          "g": "d",
+          "at": [
+            0
+          ],
+          "ph": "d"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "папа"
+      },
+      "themes": [
+        "family"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "a sad dad",
+          "audio": "phrase/a-sad-dad#v1"
+        },
+        {
+          "en": "dad and an ant",
+          "audio": "phrase/dad-and-an-ant#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "sad",
+      "text": "sad",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "грустный"
+      },
+      "themes": [
+        "feelings"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "a sad dad",
+          "audio": "phrase/a-sad-dad#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "sand"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "sit",
+      "text": "sit",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "i",
+          "at": [
+            1
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "t",
+          "at": [
+            2
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "сидеть"
+      },
+      "themes": [
+        "actions"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "sit in sand",
+          "audio": "phrase/sit-in-sand#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "stand",
+      "text": "stand",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "t",
+          "at": [
+            1
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "a",
+          "at": [
+            2
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            3
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "d",
+          "at": [
+            4
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "стоять"
+      },
+      "themes": [
+        "actions"
+      ],
+      "heart": false,
+      "complexity": "CCVCC",
+      "audio": [],
+      "images": [],
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "sand",
+      "text": "sand",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "d",
+          "at": [
+            3
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "песок"
+      },
+      "themes": [
+        "things"
+      ],
+      "heart": false,
+      "complexity": "CVCC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "an ant in sand",
+          "audio": "phrase/an-ant-in-sand#v1"
+        },
+        {
+          "en": "sit in sand",
+          "audio": "phrase/sit-in-sand#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "sad"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "tin",
+      "text": "tin",
+      "graphemes": [
+        {
+          "g": "t",
+          "at": [
+            0
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "i",
+          "at": [
+            1
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "жестяная банка"
+      },
+      "themes": [
+        "things"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "examples": [
+        {
+          "en": "an ant in a tin",
+          "audio": "phrase/an-ant-in-a-tin#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "tan"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "tan",
+      "text": "tan",
+      "graphemes": [
+        {
+          "g": "t",
+          "at": [
+            0
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "загар"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [
+        "tin"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "at",
+      "text": "at",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "t",
+          "at": [
+            1
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "у, в"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "VC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [
+        "it"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "it",
+      "text": "it",
+      "graphemes": [
+        {
+          "g": "i",
+          "at": [
+            0
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "t",
+          "at": [
+            1
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "это"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "VC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [
+        "at"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "in",
+      "text": "in",
+      "graphemes": [
+        {
+          "g": "i",
+          "at": [
+            0
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "в"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "VC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [
+        {
+          "en": "an ant in sand",
+          "audio": "phrase/an-ant-in-sand#v1"
+        },
+        {
+          "en": "an ant in a tin",
+          "audio": "phrase/an-ant-in-a-tin#v1"
+        },
+        {
+          "en": "sit in sand",
+          "audio": "phrase/sit-in-sand#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "an",
+      "text": "an",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "(артикль)"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "VC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [
+        {
+          "en": "an ant in sand",
+          "audio": "phrase/an-ant-in-sand#v1"
+        },
+        {
+          "en": "an ant in a tin",
+          "audio": "phrase/an-ant-in-a-tin#v1"
+        },
+        {
+          "en": "dad and an ant",
+          "audio": "phrase/dad-and-an-ant#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "and",
+      "text": "and",
+      "graphemes": [
+        {
+          "g": "a",
+          "at": [
+            0
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "n",
+          "at": [
+            1
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "и"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "VCC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [
+        {
+          "en": "dad and an ant",
+          "audio": "phrase/dad-and-an-ant#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "ant"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "did",
+      "text": "did",
+      "graphemes": [
+        {
+          "g": "d",
+          "at": [
+            0
+          ],
+          "ph": "d"
+        },
+        {
+          "g": "i",
+          "at": [
+            1
+          ],
+          "ph": "ɪ"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B1",
+      "translation": {
+        "ru": "делал"
+      },
+      "themes": [
+        "function"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [],
+      "images": [],
+      "imageable": false,
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    }
+  ]
+}

@@ -48,6 +48,19 @@ public sealed record PackManifest
 
     /// <summary>Файлы пакета относительно его каталога; допускается <c>*</c> в имени последнего сегмента (<c>words/*.json</c>).</summary>
     public required ImmutableArray<string> Files { get; init; }
+
+    /// <summary>
+    /// Полнота аудио: <see cref="AudioCompletenessFull"/> (по умолчанию) — клип нужен для каждого ключа, фонемы и названия буквы;
+    /// <see cref="AudioCompletenessPartial"/> — пакет собирается постепенно (релиз 0.0.1: звук приносит владелец): недостающее аудио —
+    /// предупреждение, а не ошибка. Ключи из <c>words[].audio</c> и в этом режиме обязаны иметь запись в манифесте.
+    /// </summary>
+    public string AudioCompleteness { get; init; } = AudioCompletenessFull;
+
+    /// <summary>Значение <see cref="AudioCompleteness"/>: полный набор.</summary>
+    public const string AudioCompletenessFull = "full";
+
+    /// <summary>Значение <see cref="AudioCompleteness"/>: пакет неполон, недостающее аудио — предупреждение.</summary>
+    public const string AudioCompletenessPartial = "partial";
 }
 
 /// <summary>Ссылки пакета на стили.</summary>
@@ -157,6 +170,9 @@ public sealed record PackPhrase
 
     /// <summary>Ключ аудио (<c>phrase/a-cat-on-a-mat#v1</c>).</summary>
     public required string Audio { get; init; }
+
+    /// <summary>Переводы по языкам поддержки (необязательно; показывается ребёнку).</summary>
+    public ImmutableDictionary<string, string> Translation { get; init; } = ImmutableDictionary<string, string>.Empty;
 }
 
 /// <summary>Файл слов блока <c>words/block-NN.json</c> (<c>pfl.words/1</c>). Обёртка <c>{schema, words}</c> — решение T1.12 (в §3.3 показан только элемент).</summary>
@@ -204,6 +220,12 @@ public sealed record PackWord
 
     /// <summary>Пути картинок (0–3) относительно корня контента; пустой массив — явное «картинки нет».</summary>
     public required ImmutableArray<string> Images { get; init; }
+
+    /// <summary>
+    /// <c>false</c> — слово служебное, изобразить его нельзя (<c>at</c>, <c>and</c> …): картинка к нему — ошибка
+    /// (<c>word.images.notImageable</c>), а «картинки ещё нет» для него не недостача. По умолчанию <c>true</c>.
+    /// </summary>
+    public bool Imageable { get; init; } = true;
 
     /// <summary>Фразы-примеры (0–3).</summary>
     public required ImmutableArray<WordExample> Examples { get; init; }
@@ -438,11 +460,11 @@ public sealed record AudioClip
     /// <summary>Вид клипа (<c>word</c>, <c>phoneme</c> …).</summary>
     public required string Kind { get; init; }
 
-    /// <summary>Длительность, мс.</summary>
-    public required int DurationMs { get; init; }
+    /// <summary>Длительность, мс; <c>null</c> — не измерена (импорт знает её только для WAV).</summary>
+    public int? DurationMs { get; init; }
 
-    /// <summary>Громкость, LUFS.</summary>
-    public required double Lufs { get; init; }
+    /// <summary>Громкость, LUFS; <c>null</c> — не измерена (импорт 0.0.1 громкость не измеряет).</summary>
+    public double? Lufs { get; init; }
 
     /// <summary>SHA-256 файла.</summary>
     [JsonPropertyName("sha256")]

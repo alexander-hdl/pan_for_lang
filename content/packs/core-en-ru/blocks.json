@@ -1,0 +1,49 @@
+{
+  "schema": "pfl.blocks/1",
+  "blocks": [
+    {
+      "id": "B1",
+      "nominalWeek": 1,
+      "kind": "letters",
+      "letters": [
+        {
+          "char": "a",
+          "tag": "friend"
+        },
+        {
+          "char": "i"
+        },
+        {
+          "char": "t",
+          "tag": "trap"
+        },
+        {
+          "char": "n",
+          "tag": "trap"
+        },
+        {
+          "char": "d",
+          "tag": "trap"
+        },
+        {
+          "char": "s",
+          "tag": "trap"
+        }
+      ],
+      "joinFamilies": [
+        "JF1",
+        "JF3",
+        "JF2"
+      ],
+      "graphemes": [
+        "a",
+        "i",
+        "t",
+        "n",
+        "d",
+        "s"
+      ],
+      "heartWords": []
+    }
+  ]
+}

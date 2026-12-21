@@ -21,7 +21,8 @@ public static class PackCommands
     /// <param name="packDirectory">Каталог пакета.</param>
     /// <param name="output">Стандартный вывод.</param>
     /// <param name="error">Вывод ошибок.</param>
-    public static int Validate(string packDirectory, TextWriter output, TextWriter error)
+    /// <param name="skipAudioFiles">Не сверять файлы звука с манифестом (по умолчанию сверяются, если в корне контента есть <c>audio/clips</c>).</param>
+    public static int Validate(string packDirectory, TextWriter output, TextWriter error, bool skipAudioFiles = false)
     {
         var pack = new DirectoryInfo(Path.GetFullPath(packDirectory));
         if (pack.Parent is not { Name: PacksDirectoryName, Parent: { } root })
@@ -31,7 +32,8 @@ public static class PackCommands
         }
 
         var source = new DirectoryContentSource(root.FullName);
-        PackLoadResult result = PackLoader.Load(source, PacksDirectoryName + "/" + pack.Name);
+        var options = new PackLoadOptions { VerifyAudioFiles = !skipAudioFiles && Directory.Exists(Path.Combine(root.FullName, "audio", "clips")) };
+        PackLoadResult result = PackLoader.Load(source, PacksDirectoryName + "/" + pack.Name, options);
         foreach (PackIssue warning in result.Warnings)
         {
             output.WriteLine($"warning: {warning}");

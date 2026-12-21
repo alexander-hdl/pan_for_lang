@@ -1,0 +1,45 @@
+{
+  "schema": "pfl.phrases/1",
+  "phrases": [
+    {
+      "id": "a-sad-dad",
+      "en": "a sad dad",
+      "translation": {
+        "ru": "грустный папа"
+      },
+      "audio": "phrase/a-sad-dad#v1"
+    },
+    {
+      "id": "an-ant-in-sand",
+      "en": "an ant in sand",
+      "translation": {
+        "ru": "муравей в песке"
+      },
+      "audio": "phrase/an-ant-in-sand#v1"
+    },
+    {
+      "id": "an-ant-in-a-tin",
+      "en": "an ant in a tin",
+      "translation": {
+        "ru": "муравей в банке"
+      },
+      "audio": "phrase/an-ant-in-a-tin#v1"
+    },
+    {
+      "id": "dad-and-an-ant",
+      "en": "dad and an ant",
+      "translation": {
+        "ru": "папа и муравей"
+      },
+      "audio": "phrase/dad-and-an-ant#v1"
+    },
+    {
+      "id": "sit-in-sand",
+      "en": "sit in sand",
+      "translation": {
+        "ru": "сидеть в песке"
+      },
+      "audio": "phrase/sit-in-sand#v1"
+    }
+  ]
+}
