@@ -1,3 +1,4 @@
+using PenForLang.Core;
 using PenForLang.Curriculum.Pack;
 using PenForLang.Curriculum.Tests.Support;
 
@@ -87,5 +88,61 @@ public sealed class PackLoaderTests
         PackLoadResult result = fixture.Load();
 
         Assert.Contains(result.Errors, i => i.Code == "file.tooLarge");
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("42")]
+    [InlineData("null")]
+    [InlineData("\"text\"")]
+    public void WrongRoot_InAnyPackFile_IsADiagnosticNotAnException(string root)
+    {
+        string[] files =
+        [
+            PackFixture.Manifest, PackFixture.Blocks, PackFixture.Words1, PackFixture.Traps, PackFixture.Media,
+            PackFixture.Cards, PackFixture.Phrases, PackFixture.Audio, PackFixture.Exercises,
+        ];
+        foreach (string file in files)
+        {
+            PackLoadResult result = PackFixture.Create().Write(file, root).Load();
+
+            Assert.Null(result.Pack);
+            Assert.Contains(result.Errors, i => i.Code == "json.invalid" && i.File == file);
+        }
+    }
+
+    [Fact]
+    public void UnreadableFile_IsADiagnosticWithoutStackTrace()
+    {
+        InMemoryContentSource inner = PackFixture.Create().Build();
+        var source = new ThrowingSource(inner, PackFixture.Blocks, new IOException("disk gone"));
+
+        PackLoadResult result = PackLoader.Load(source, PackFixture.PackDirectory);
+
+        Assert.Null(result.Pack);
+        PackIssue issue = Assert.Single(result.Errors, i => i.Code == "file.unreadable");
+        Assert.Equal(PackFixture.Blocks, issue.File);
+        Assert.DoesNotContain(" at ", issue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnauthorizedMediaFile_IsADiagnostic()
+    {
+        InMemoryContentSource inner = PackFixture.Create().Build();
+        var source = new ThrowingSource(inner, "media/words/at.svg", new UnauthorizedAccessException("denied"));
+
+        PackLoadResult result = PackLoader.Load(source, PackFixture.PackDirectory);
+
+        Assert.Contains(result.Errors, i => i.Code == "file.unreadable");
+    }
+
+    private sealed class ThrowingSource(IContentSource inner, string failing, Exception exception) : IContentSource
+    {
+        public bool Exists(string relativePath) => inner.Exists(relativePath);
+
+        public IReadOnlyList<string> List(string relativeDirectory) => inner.List(relativeDirectory);
+
+        public Stream Open(string relativePath) =>
+            relativePath == failing ? throw exception : inner.Open(relativePath);
     }
 }

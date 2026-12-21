@@ -243,21 +243,29 @@ public static class PackLoader
             return null;
         }
 
-        using Stream stream = source.Open(path);
-        using var buffer = new MemoryStream();
-        byte[] chunk = new byte[81920];
-        int read;
-        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        try
         {
-            buffer.Write(chunk, 0, read);
-            if (buffer.Length > MaxFileBytes)
+            using Stream stream = source.Open(path);
+            using var buffer = new MemoryStream();
+            byte[] chunk = new byte[81920];
+            int read;
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
             {
-                issues.Error(path, string.Empty, "file.tooLarge", $"file exceeds the limit of {MaxFileBytes.ToString(CultureInfo.InvariantCulture)} bytes");
-                return null;
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length > MaxFileBytes)
+                {
+                    issues.Error(path, string.Empty, "file.tooLarge", $"file exceeds the limit of {MaxFileBytes.ToString(CultureInfo.InvariantCulture)} bytes");
+                    return null;
+                }
             }
-        }
 
-        return buffer.ToArray();
+            return buffer.ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            issues.Error(path, string.Empty, "file.unreadable", $"file cannot be read: {exception.Message}");
+            return null;
+        }
     }
 
     /// <summary>Синтаксис, повторяющиеся ключи и <c>null</c> в массивах. Возвращает <c>false</c>, если дальше читать нельзя.</summary>
@@ -339,7 +347,7 @@ public static class PackLoader
             issues.Error(path, exception.Path ?? string.Empty, "json.invalid", exception.Message);
             return null;
         }
-        catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException or ArgumentException)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
             // Защита от враждебного входа: сюда не должны попадать, но проверка не вправе падать с исключением.
             issues.Error(path, string.Empty, "json.invalid", exception.Message);

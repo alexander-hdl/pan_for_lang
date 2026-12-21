@@ -175,7 +175,7 @@ public sealed record PackWord
     /// <summary>Идентификатор слова.</summary>
     public required string Id { get; init; }
 
-    /// <summary>Написание строчными латинскими буквами.</summary>
+    /// <summary>Написание латинскими буквами: строчные; заглавные допустимы для имён и «I» (functionalCapitals / capitalGroups блока).</summary>
     public required string Text { get; init; }
 
     /// <summary>Разбиение на графемы.</summary>

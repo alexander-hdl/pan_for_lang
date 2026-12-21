@@ -286,7 +286,7 @@ public static partial class PackValidator
                 && grapheme.At.All(x => x >= 0 && x < word.Text.Length);
             for (int k = 0; valid && k < letters.Length; k++)
             {
-                valid = word.Text[grapheme.At[k]] == letters[k];
+                valid = char.ToLowerInvariant(word.Text[grapheme.At[k]]) == char.ToLowerInvariant(letters[k]);
             }
 
             if (!valid)
@@ -345,7 +345,7 @@ public static partial class PackValidator
         for (int g = 0; g < word.Graphemes.Length; g++)
         {
             string grapheme = word.Graphemes[g].G;
-            if (grapheme.Replace("_", string.Empty, StringComparison.Ordinal).Length > 1 && !graphemes.Contains(grapheme))
+            if (grapheme.Replace("_", string.Empty, StringComparison.Ordinal).Length > 1 && !graphemes.Contains(grapheme.ToLowerInvariant()))
             {
                 result.Error(file, $"{at}.graphemes[{g}]", "word.grapheme.notIntroduced", $"grapheme '{grapheme}' is not introduced up to block '{word.Block}'");
             }
@@ -555,15 +555,16 @@ public static partial class PackValidator
         string cardsFile = pack.Directory + "/sound-cards.json";
         references.AddRange(pack.SoundCards.Cards.Select((c, i) => new MediaReference(c.Illustration, $"cards[{i}].illustration", "sound-card", c.Id, cardsFile)));
 
-        var byFile = new Dictionary<string, List<MediaEntry>>(StringComparer.Ordinal);
-        foreach (MediaEntry entry in pack.Media.Files)
+        var byFile = new Dictionary<string, List<(int Index, MediaEntry Entry)>>(StringComparer.Ordinal);
+        for (int e = 0; e < pack.Media.Files.Length; e++)
         {
-            if (!byFile.TryGetValue(entry.File, out List<MediaEntry>? list))
+            MediaEntry described = pack.Media.Files[e];
+            if (!byFile.TryGetValue(described.File, out List<(int Index, MediaEntry Entry)>? list))
             {
-                byFile[entry.File] = list = [];
+                byFile[described.File] = list = [];
             }
 
-            list.Add(entry);
+            list.Add((e, described));
         }
 
         // Повторы ищем без учёта регистра (на Windows и macOS Cat.svg и cat.svg — один файл); порядок диагностик — по ключу, не по обходу словаря.
@@ -583,22 +584,22 @@ public static partial class PackValidator
                 continue;
             }
 
-            if (!byFile.TryGetValue(reference.File, out List<MediaEntry>? entries))
+            if (!byFile.TryGetValue(reference.File, out List<(int Index, MediaEntry Entry)>? entries))
             {
                 result.Error(reference.Where, reference.At, "media.entry.missing", $"file '{reference.File}' is not described in media.json");
                 continue;
             }
 
-            MediaEntry entry = entries[0];
+            (int entryIndex, MediaEntry entry) = entries[0];
             if (!string.Equals(entry.Role, reference.Role, StringComparison.Ordinal))
             {
-                result.Error(mediaFile, "files", "media.entry.role", $"file '{reference.File}' is used as '{reference.Role}' but described with role '{entry.Role}'");
+                result.Error(mediaFile, $"files[{entryIndex.ToString(CultureInfo.InvariantCulture)}].role", "media.entry.role", $"file '{reference.File}' is used as '{reference.Role}' but described with role '{entry.Role}'");
             }
 
             string? target = reference.Role == "sound-card" ? entry.SoundCard : entry.Word;
             if (!string.Equals(target, reference.Target, StringComparison.Ordinal))
             {
-                result.Error(mediaFile, "files", "media.entry.target", $"file '{reference.File}' belongs to '{reference.Target}' but media.json names '{target ?? "nothing"}'");
+                result.Error(mediaFile, $"files[{entryIndex.ToString(CultureInfo.InvariantCulture)}]", "media.entry.target", $"file '{reference.File}' belongs to '{reference.Target}' but media.json names '{target ?? "nothing"}'");
             }
         }
 
@@ -653,9 +654,17 @@ public static partial class PackValidator
             {
                 result.Error(mediaFile, at + ".file", "media.file.missing", $"file '{entry.File}' does not exist");
             }
-            else if (hashFormatOk && !string.Equals(HashOf(source, entry.File), entry.Sha256, StringComparison.Ordinal))
+            else if (hashFormatOk)
             {
-                result.Error(mediaFile, at + ".sha256", "media.sha256.mismatch", $"file '{entry.File}' does not match its sha256");
+                string? actualHash = TryHashOf(source, entry.File);
+                if (actualHash is null)
+                {
+                    result.Error(mediaFile, at + ".file", "file.unreadable", $"file '{entry.File}' cannot be read");
+                }
+                else if (!string.Equals(actualHash, entry.Sha256, StringComparison.Ordinal))
+                {
+                    result.Error(mediaFile, at + ".sha256", "media.sha256.mismatch", $"file '{entry.File}' does not match its sha256");
+                }
             }
         }
     }
@@ -688,10 +697,17 @@ public static partial class PackValidator
         return true;
     }
 
-    private static string HashOf(IContentSource source, string path)
+    private static string? TryHashOf(IContentSource source, string path)
     {
-        using Stream stream = source.Open(path);
-        return Convert.ToHexStringLower(SHA256.HashData(stream));
+        try
+        {
+            using Stream stream = source.Open(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     // ---- каталог E-кодов ----

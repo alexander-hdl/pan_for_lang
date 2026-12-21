@@ -132,4 +132,31 @@ public sealed class PackCommandTests : IDisposable
         Assert.Equal(2, code);
         Assert.Contains("packs", error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Validate_media_path_with_wrong_case_is_missing_on_any_os()
+    {
+        string pack = CopyFixture();
+        string media = Path.Combine(pack, "media.json");
+        File.WriteAllText(media, File.ReadAllText(media).Replace("media/words/at.svg", "media/words/At.svg", StringComparison.Ordinal));
+        string words = Path.Combine(pack, "words", "block-01.json");
+        File.WriteAllText(words, File.ReadAllText(words).Replace("media/words/at.svg", "media/words/At.svg", StringComparison.Ordinal));
+
+        (int code, _, string error) = Run("validate", pack);
+
+        Assert.Equal(1, code);
+        Assert.Contains("[media.file.missing]", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_directory_that_is_neither_pack_nor_style_says_so()
+    {
+        string empty = Path.Combine(_temp, "empty");
+        Directory.CreateDirectory(empty);
+
+        (int code, _, string error) = Run("validate", empty);
+
+        Assert.Equal(2, code);
+        Assert.Contains("neither a content pack", error, StringComparison.Ordinal);
+    }
 }

@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Text;
 using PenForLang.Core;
+using PenForLang.Curriculum.Pack;
 using PenForLang.Glyphs;
 using PenForLang.Glyphs.Loading;
 using PenForLang.Glyphs.Rendering;
@@ -93,6 +94,12 @@ public static class StyleCommands
 
         if (!TryOpenPackage(styleDirectory, null, error, out DirectoryContentSource? source, out string? directory))
         {
+            return ExitUsage;
+        }
+
+        if (!File.Exists(Path.Combine(source.Root, directory, StyleLoader.StyleFileName)))
+        {
+            error.WriteLine($"error: '{styleDirectory}' is neither a content pack ({PackLoader.ManifestFile}) nor a style package ({StyleLoader.StyleFileName}).");
             return ExitUsage;
         }
 

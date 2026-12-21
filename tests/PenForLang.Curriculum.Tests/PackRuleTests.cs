@@ -327,6 +327,49 @@ public sealed class PackRuleTests
         Assert.Contains(result.Pack.Words, w => w.Text == "I");
     }
 
+    // --- имена с заглавным диграфом: графема в данных строчная, сверка без учёта регистра ---
+
+    private static PackFixture WithChip(bool chIntroduced)
+    {
+        PackFixture fixture = PackFixture.Create();
+        fixture.Edit(PackFixture.Words3, n => n["words"]!.AsArray().Add(JsonNode.Parse(
+            """
+            {"id": "chip", "text": "Chip", "graphemes": [{"g": "ch", "at": [0, 1], "ph": "tS"}, {"g": "i", "at": [2], "ph": "I"}, {"g": "p", "at": [3], "ph": "p"}],
+             "block": "B3", "translation": {"ru": "x"}, "themes": [], "heart": false, "complexity": "CVC", "audio": ["word/chip#v1"],
+             "images": [], "examples": [], "mnemonic": null, "minimalPairs": [], "dictation": true}
+            """)));
+        if (chIntroduced)
+        {
+            fixture.Edit(PackFixture.Blocks, n => n["blocks"]![2]!["graphemes"]!.AsArray().Add("ch"));
+        }
+
+        return fixture;
+    }
+
+    private static string[] ChipLetterErrors(PackLoadResult result)
+    {
+        // Слово должно дойти до правил букв: иначе пустой список ошибок ничего не доказывает.
+        Assert.DoesNotContain(result.Errors, i => i.Code is "json.invalid" or "schema.mismatch");
+        return Collect(result);
+    }
+
+    private static string[] Collect(PackLoadResult result) =>
+        [.. result.Errors.Where(i => i.Code.StartsWith("word.grapheme", StringComparison.Ordinal)
+            || i.Code.StartsWith("word.letter", StringComparison.Ordinal)
+            || i.Code.StartsWith("word.capital", StringComparison.Ordinal)).Select(i => i.Code)];
+
+    [Fact]
+    public void CapitalizedName_WithIntroducedLowercaseDigraph_HasNoLetterErrors()
+    {
+        Assert.Empty(ChipLetterErrors(WithChip(chIntroduced: true).Load()));
+    }
+
+    [Fact]
+    public void CapitalizedName_WithoutIntroducedDigraph_IsNotIntroduced()
+    {
+        Assert.Equal(["word.grapheme.notIntroduced"], ChipLetterErrors(WithChip(chIntroduced: false).Load()));
+    }
+
     // --- враждебный вход и формат ---
 
     [Fact]
