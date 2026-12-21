@@ -15,6 +15,7 @@ public static class PreviewCommands
 {
     private const string DefaultFont = "tools/assets/fonts/playwrite-us-trad/PlaywriteUSTrad-wght.ttf";
     private const string DefaultLabelFont = @"C:\Windows\Fonts\arial.ttf";
+    private const string DefaultShift = "s=-0.45";
     private const string DefaultLetters = "aitnds";
     private const string DefaultWords = "at,it,in,an,tin,tan,sit,sad,dad,did,and,ant,ants,sand,stand";
 
@@ -35,12 +36,13 @@ public static class PreviewCommands
         var perRow = new Option<int>("--per-row") { Description = "Words per row.", DefaultValueFactory = _ => 3 };
         var font = new Option<string>("--font") { Description = "Underlay font (authoring only).", DefaultValueFactory = _ => DefaultFont };
         var labelFont = new Option<string>("--label-font") { Description = "Font for captions (needs Cyrillic).", DefaultValueFactory = _ => DefaultLabelFont };
+        var shift = new Option<string>("--underlay-shift") { Description = "Per-letter horizontal shift of the underlay in x-heights, e.g. 's=0.3,n=-0.1' (to match bodies, not left edges).", DefaultValueFactory = _ => DefaultShift };
         var content = new Option<string?>("--content") { Description = "Content root with styles/." };
 
         var command = new Command("preview", "Render a PNG sheet: 'letters' (glyph trajectories over the underlay font contour) or 'words' (words from glyphs with joins).");
         command.Arguments.Add(kind);
         command.Arguments.Add(style);
-        foreach (Option option in new Option[] { output, letters, words, perRow, font, labelFont, content })
+        foreach (Option option in new Option[] { output, letters, words, perRow, font, labelFont, shift, content })
         {
             command.Options.Add(option);
         }
@@ -85,7 +87,7 @@ public static class PreviewCommands
                         return StyleCommands.ExitUsage;
                     }
 
-                    canvas = DrawLetters(pack, parse.GetRequiredValue(letters), TtfFont.Load(underlayPath), painter);
+                    canvas = DrawLetters(pack, parse.GetRequiredValue(letters), TtfFont.Load(underlayPath), painter, ParseShifts(parse.GetRequiredValue(shift)));
                     break;
                 case "words":
                     canvas = DrawWords(pack, parse.GetRequiredValue(words).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Math.Max(1, parse.GetValue(perRow)), painter);
@@ -103,7 +105,22 @@ public static class PreviewCommands
         return command;
     }
 
-    private static Canvas DrawLetters(StylePack pack, string letters, TtfFont underlay, TextPainter text)
+    private static Dictionary<char, double> ParseShifts(string text)
+    {
+        var result = new Dictionary<char, double>();
+        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] pair = part.Split('=');
+            if (pair.Length == 2 && pair[0].Length == 1 && double.TryParse(pair[1], System.Globalization.CultureInfo.InvariantCulture, out double value))
+            {
+                result[pair[0][0]] = value;
+            }
+        }
+
+        return result;
+    }
+
+    private static Canvas DrawLetters(StylePack pack, string letters, TtfFont underlay, TextPainter text, Dictionary<char, double> shifts)
     {
         const double S = 170.0; // пикселей на x-height
         const double MinU = -1.0;
@@ -136,7 +153,7 @@ public static class PreviewCommands
             var polygons = new List<IReadOnlyList<(double X, double Y)>>();
             foreach (List<(double X, double Y)> contour in contours)
             {
-                polygons.Add([.. contour.Select(p => (ox + ((((p.X - fontMin) * k) + bodyMinU) * S), oy - (p.Y * k * S)))]);
+                polygons.Add([.. contour.Select(p => (ox + ((((p.X - fontMin) * k) + bodyMinU + shifts.GetValueOrDefault(letters[index])) * S), oy - (p.Y * k * S)))]);
             }
 
             canvas.Fill(polygons, Underlay);

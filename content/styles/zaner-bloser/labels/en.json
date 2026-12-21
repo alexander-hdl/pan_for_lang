@@ -24,8 +24,8 @@
   "d.downSameLine": { "text": "down the same line" },
   "d.tail": { "text": "tail" },
   "s.up": { "text": "up and over the top" },
-  "s.back": { "text": "down and back" },
+  "s.back": { "text": "back left, close" },
   "s.undercurveOut": { "text": "tail" },
-  "s.over": { "text": "over the top" },
-  "s.base": { "text": "along the baseline" }
+  "s.belly": { "text": "belly down to the right" },
+  "s.downSameLine": { "text": "down the same line" }
 }

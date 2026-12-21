@@ -260,6 +260,11 @@ public class ZanerBloserPackTests
         Assert.Empty(s.Deferred);
         Assert.InRange(s.Strokes[0].Path.GetBounds().Max.Y, 0.95, 1.1);
         Assert.InRange(s.Strokes[0].Path.GetBounds().Min.Y, -0.03, 0.03);
+
+        // Закрытая капля: чаша возвращается на штрих подъёма, дальше — вниз по той же линии (retrace) и хвост.
+        Assert.Contains("retrace", s.Features);
+        Assert.True(s.Strokes[0].Path.Segments[s.Checks.Retrace[0].Segment].Retrace);
+        Assert.InRange(s.Strokes[0].Path.GetBounds().Max.X - s.Strokes[0].Path.GetBounds().Min.X, 0.55, 1.0);
     }
 
     [Fact]
