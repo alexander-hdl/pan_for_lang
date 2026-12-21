@@ -3,7 +3,7 @@ namespace PenForLang.Lesson.Exercises;
 /// <summary>
 /// Вид политики завершения попытки (METHODOLOGY.md FR-4).
 /// TODO(T0.9a): архитектура называет только <c>CompletionKind.Letter</c> (§5.4) и функции <c>ForWord</c>/<c>ForLetter</c>;
-/// набор видов — по решению оркестратора (ревью PR №13). «Не помню» — значение <c>InkCompletion.GiveUp</c> (<c>giveUp</c>).
+/// набор видов — по решению оркестратора (ревью PR №13). «Не помню» — значение <c>InkCompletion.GiveUp</c> (<c>give-up</c>).
 /// </summary>
 public enum CompletionKind
 {

@@ -220,7 +220,7 @@ public sealed record PenLog(PenLogHeader Header, ImmutableArray<PenLogEntry> Ent
             "done-button" => InkCompletion.DoneButton,
             "timer" => InkCompletion.Timer,
             "asked-confirmed" => InkCompletion.AskedConfirmed,
-            "giveUp" => InkCompletion.GiveUp,
+            "give-up" => InkCompletion.GiveUp,
             _ => InkCompletion.Cancelled,
         };
     }

@@ -20,7 +20,7 @@ public enum InkCompletion
     /// <summary>Отменена или не завершена.</summary>
     Cancelled,
 
-    /// <summary>Ребёнок нажал «Не помню» (<c>giveUp</c>, E39; ARCHITECTURE.md §3.5). Единственный источник этого факта; добавлено в T0.9a.</summary>
+    /// <summary>Ребёнок нажал «Не помню» (<c>give-up</c>, E39; ARCHITECTURE.md §3.5). Единственный источник этого факта; добавлено в T0.9a.</summary>
     GiveUp,
 }
 

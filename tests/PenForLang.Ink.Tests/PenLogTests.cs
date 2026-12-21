@@ -556,7 +556,7 @@ public class PenLogTests
             ("done-button", InkCompletion.DoneButton),
             ("timer", InkCompletion.Timer),
             ("asked-confirmed", InkCompletion.AskedConfirmed),
-            ("giveUp", InkCompletion.GiveUp),
+            ("give-up", InkCompletion.GiveUp),
             ("other", InkCompletion.Cancelled),
         })
         {
@@ -565,6 +565,15 @@ public class PenLogTests
         }
 
         Assert.Equal(InkCompletion.Cancelled, Log(Header(), Event(1, "completed")).ToInkAttempt().Completion);
+    }
+
+    [Fact]
+    public void GiveUp_completion_survives_a_write_read_round_trip()
+    {
+        PenLog written = RoundTrip(Log(Header(), Event(9, "completed", ("by", "give-up"))));
+
+        Assert.Equal(InkCompletion.GiveUp, written.ToInkAttempt().Completion);
+        Assert.Equal("give-up", written.Entries.OfType<PenLogEventEntry>().Single().Event.Data!["by"]);
     }
 
     private sealed class WriteOnlyStream : Stream
