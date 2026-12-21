@@ -86,11 +86,11 @@ public static class RepairTransitionTable
         }
 
         Accept(RepairStage.Awareness, RepairEventKind.AwarenessCompleted, [RepairStage.SlowControlled], RepairRefusal.StaleSession);
-        Accept(RepairStage.SlowControlled, RepairEventKind.SlowAttempt, [RepairStage.SlowControlled, RepairStage.Interleaved], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
-        Accept(RepairStage.Interleaved, RepairEventKind.InterleavedAttempt, [RepairStage.Interleaved, RepairStage.Transfer], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+        Accept(RepairStage.SlowControlled, RepairEventKind.SlowAttempt, [RepairStage.SlowControlled, RepairStage.Interleaved], RepairRefusal.InvalidAttemptId, RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+        Accept(RepairStage.Interleaved, RepairEventKind.InterleavedAttempt, [RepairStage.Interleaved, RepairStage.Transfer], RepairRefusal.InvalidAttemptId, RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
         foreach (RepairEventKind kind in new[] { RepairEventKind.TransferPairAttempt, RepairEventKind.TransferWordAttempt })
         {
-            Accept(RepairStage.Transfer, kind, [RepairStage.Transfer, RepairStage.SpeedCheckDue], RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
+            Accept(RepairStage.Transfer, kind, [RepairStage.Transfer, RepairStage.SpeedCheckDue], RepairRefusal.InvalidAttemptId, RepairRefusal.DuplicateEvent, RepairRefusal.StaleSession);
         }
 
         Accept(
@@ -98,6 +98,7 @@ public static class RepairTransitionTable
             RepairEventKind.SpeedCheck,
             [RepairStage.Idle, RepairStage.Triggered, RepairStage.Flagged],
             RepairRefusal.TooEarly,
+            RepairRefusal.InvalidAttemptId,
             RepairRefusal.DuplicateEvent,
             RepairRefusal.StaleSession);
 

@@ -25,11 +25,13 @@ public readonly record struct SupportState(SupportLevel Level, int MemoryDelaySt
 /// <item><term><c>HintUsed</c></term><description>← <c>AttemptFacts.HintUsed</c>.</description></item>
 /// <item><term><c>GaveUp</c></term><description>← <c>AttemptFacts.GaveUp</c> («Не помню»).</description></item>
 /// </list>
-/// Пробные, неявные, с низкой уверенностью и «Не помню» не идут в серии и не прерывают их. С подсказкой — прерывает серию «верно», но не процессная ошибка.
+/// Пробные, неявные, с низкой уверенностью и «Не помню» не идут в серии и не прерывают их.
+/// С подсказкой — прерывает серию «верно» и не процессная ошибка для опоры: даже при <c>ProcessOk == false</c> серию ошибок она не растит и не обнуляет.
+/// Попытка с <c>ProcessOk == null</c> (процесс не оценён) прерывает серию «верно», но серию ошибок не обнуляет.
 /// Попытки на уровне, отличном от текущего, в серии не идут и их не прерывают; подстановка поднимает опору независимо от уровня попытки.
 /// </summary>
 /// <param name="Level">Уровень опоры, на котором писали.</param>
-/// <param name="ProcessOk">Процесс письма верен; <c>null</c> — не оценивался (серию «верно» прерывает).</param>
+/// <param name="ProcessOk">Процесс письма верен; <c>null</c> — не оценивался (серию «верно» прерывает, серию ошибок не трогает).</param>
 /// <param name="Form">Форма 0..1; <c>null</c> — не оценивалась (серию «верно» прерывает).</param>
 /// <param name="Substitution">Подстановка буквы (L1–L2): возвращает ступень сразу.</param>
 /// <param name="MeasurementOnly">Пробная попытка (М R11).</param>
@@ -72,13 +74,16 @@ public enum SupportReason
     /// <summary>Ступень возвращена: подстановка буквы.</summary>
     StepUpSubstitution,
 
-    /// <summary>Нужно вниз, но за сессию уже снято допустимое число ступеней.</summary>
+    /// <summary>
+    /// Нужно вниз, но за сессию уже снято допустимое число ступеней. Серия верных обнуляется: в следующей сессии нужна полная новая серия,
+    /// а не первая же верная попытка (решение оркестратора, вопрос методисту открыт).
+    /// </summary>
     SessionDownLimit,
 
-    /// <summary>Нужно вниз, но это L0 (опоры меньше нет).</summary>
+    /// <summary>Нужно вниз, но это L0 (опоры меньше нет). Серия верных обнуляется.</summary>
     AtBottom,
 
-    /// <summary>Нужно вверх, но это L4 (опоры больше нет).</summary>
+    /// <summary>Нужно вверх, но это L4 (опоры больше нет). Серия процессных ошибок обнуляется.</summary>
     AtTop,
 }
 
@@ -118,7 +123,10 @@ public sealed class SupportRules
     /// </param>
     /// <param name="adaptive"><c>false</c> — сценарий первого знакомства: опора не меняется.</param>
     /// <param name="stepsDownThisSession">Сколько шагов вниз (<see cref="SupportDecision.CountsAsStepDown"/>) у элемента уже было в этой сессии.</param>
-    /// <exception cref="ArgumentException">Неизвестный ключ статуса или отрицательный шаг задержки.</exception>
+    /// <exception cref="ArgumentException">
+    /// Неизвестный ключ статуса; отрицательный шаг задержки или счётчик серии; отрицательный <paramref name="stepsDownThisSession"/>;
+    /// уровень опоры (состояния или попытки) вне перечисления.
+    /// </exception>
     public SupportDecision Decide(SupportState state, SupportAttempt attempt, string statusKey, bool adaptive, int stepsDownThisSession)
     {
         ArgumentNullException.ThrowIfNull(attempt);
@@ -129,9 +137,19 @@ public sealed class SupportRules
             throw new ArgumentException($"Unknown status key '{statusKey}' for the form threshold.", nameof(statusKey));
         }
 
-        if (state.MemoryDelayStep < 0)
+        if (state.MemoryDelayStep < 0 || state.GoodInRow < 0 || state.ProcessErrorsInRow < 0)
         {
-            throw new ArgumentException("Memory delay step must not be negative.", nameof(state));
+            throw new ArgumentException("Memory delay step and series counters must not be negative.", nameof(state));
+        }
+
+        if (stepsDownThisSession < 0)
+        {
+            throw new ArgumentException("Steps down this session must not be negative.", nameof(stepsDownThisSession));
+        }
+
+        if (!Enum.IsDefined(state.Level) || !Enum.IsDefined(attempt.Level))
+        {
+            throw new ArgumentException("Support level is not a defined value.", Enum.IsDefined(state.Level) ? nameof(attempt) : nameof(state));
         }
 
         state = Normalize(state);
@@ -156,17 +174,21 @@ public sealed class SupportRules
             return new SupportDecision(state, SupportReason.Ignored);
         }
 
-        bool processError = attempt.ProcessOk == false;
+        // Серия ошибок: растёт от процессной ошибки без подсказки, обнуляется верным процессом; подсказка с ошибкой и «процесс не оценён» её не трогают.
         bool good = attempt.ProcessOk == true && !attempt.HintUsed && attempt.Form >= threshold;
-        state = state with
+        int errors = attempt.ProcessOk switch
         {
-            GoodInRow = good ? state.GoodInRow + 1 : 0,
-            ProcessErrorsInRow = processError ? state.ProcessErrorsInRow + 1 : 0,
+            false when !attempt.HintUsed => state.ProcessErrorsInRow + 1,
+            true => 0,
+            _ => state.ProcessErrorsInRow,
         };
+        state = state with { GoodInRow = good ? state.GoodInRow + 1 : 0, ProcessErrorsInRow = errors };
 
         if (state.ProcessErrorsInRow >= _config.UpAfterProcessErrorsInRow)
         {
-            return Up(state, SupportReason.StepUpProcessErrors);
+            return state.Level == SupportLevel.L4
+                ? new SupportDecision(state with { ProcessErrorsInRow = 0 }, SupportReason.AtTop)
+                : Up(state, SupportReason.StepUpProcessErrors);
         }
 
         return state.GoodInRow >= _config.DownAfterCorrectInRow
@@ -196,12 +218,12 @@ public sealed class SupportRules
     {
         if (state.Level == SupportLevel.L0)
         {
-            return new SupportDecision(state, SupportReason.AtBottom);
+            return new SupportDecision(state with { GoodInRow = 0 }, SupportReason.AtBottom);
         }
 
         if (stepsDownThisSession >= _config.MaxDownStepsPerSession)
         {
-            return new SupportDecision(state, SupportReason.SessionDownLimit);
+            return new SupportDecision(state with { GoodInRow = 0 }, SupportReason.SessionDownLimit);
         }
 
         if (state.Level == SupportLevel.L1 && state.MemoryDelayStep < _config.MemoryDelaysMs.Length - 1)

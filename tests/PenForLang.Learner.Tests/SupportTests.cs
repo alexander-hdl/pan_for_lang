@@ -219,7 +219,7 @@ public class SupportTests
     {
         // L1: рост задержки (1-й шаг вниз), ещё рост (2-й), третий блокирован лимитом.
         SupportDecision d = Run(new(SupportLevel.L1, 0), Rep(9, Good(SupportLevel.L1)));
-        Assert.Equal(new SupportState(SupportLevel.L1, 2, 3), d.State);
+        Assert.Equal(new SupportState(SupportLevel.L1, 2, 0), d.State);   // решение «лимит сессии» обнуляет серию (R1 п.7)
         Assert.Equal(SupportReason.SessionDownLimit, d.Reason);
         Assert.Equal(SupportReason.MemoryDelayRaised, Run(new(SupportLevel.L1, 0), Rep(3, Good(SupportLevel.L1)), down: 1).Reason);
     }
@@ -332,12 +332,125 @@ public class SupportTests
         Assert.Equal(1, d.State.MemoryDelayStep);
     }
 
+    private static ConfigSnapshot Raw(Func<KeyValuePair<string, string>, KeyValuePair<string, string>?> edit) =>
+        ConfigSnapshot.FromRawValues(LeitnerTestSupport.RealSnapshot().Values.Select(edit).Where(p => p is not null).Select(p => p!.Value));
+
     [Fact]
-    public void MissingKey_AndWrongType_ThrowConfigException()
+    public void SupportConfig_MissingKey_IsReportedWithItsName()
     {
-        ConfigException missing = Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(Modified(("\"maxDownStepsPerSession\"", "\"maxDownStepsPerSessionX\""))));
-        Assert.Contains("maxDownStepsPerSession", missing.Message);
-        Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(Modified(("\"upAfterProcessErrorsInRow\": 2", "\"upAfterProcessErrorsInRow\": \"two\""))));
+        // FromRawValues минует загрузчик с его схемой: исключение бросает именно SupportConfig.FromSnapshot
+        ConfigSnapshot missing = Raw(p => p.Key == SupportConfigKeys.MaxDownStepsPerSession ? null : p);
+        ConfigException ex = Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(missing));
+        Assert.Contains(SupportConfigKeys.MaxDownStepsPerSession, ex.Message);
+        Assert.Contains("key is missing", ex.Message);
+    }
+
+    [Fact]
+    public void SupportConfig_WrongType_IsReportedWithItsName()
+    {
+        ConfigSnapshot wrong = Raw(p => p.Key == SupportConfigKeys.UpAfterProcessErrorsInRow ? new(p.Key, "\"two\"") : p);
+        ConfigException ex = Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(wrong));
+        Assert.Contains(SupportConfigKeys.UpAfterProcessErrorsInRow, ex.Message);
+    }
+
+    [Fact]
+    public void SupportConfig_FormRange_IsCheckedEvenWhenOtherKeysAreBroken()
+    {
+        // R1 п.10: раньше диапазон формы проверялся, только если других проблем нет
+        ConfigSnapshot both = Raw(p =>
+            p.Key == SupportConfigKeys.DownAfterCorrectInRow ? null
+            : p.Key == SupportConfigKeys.FormForCorrectPrefix + ".learning" ? new(p.Key, "1.5")
+            : p);
+        ConfigException ex = Assert.Throws<ConfigException>(() => SupportConfig.FromSnapshot(both));
+        Assert.Contains(SupportConfigKeys.DownAfterCorrectInRow, ex.Message);
+        Assert.Contains(SupportConfigKeys.FormForCorrectPrefix + ".learning", ex.Message);
+        Assert.Contains("must be in (0, 1]", ex.Message);
+    }
+
+    [Fact]
+    public void PauseLedgerConfig_WindowZero_NegativeThreshold_AndMissingKey_Throw()
+    {
+        ConfigException zero = Assert.Throws<ConfigException>(() => PauseLedgerConfig.FromSnapshot(Raw(p => p.Key == SupportConfigKeys.PauseStatsWindowSamples ? new(p.Key, "0") : p)));
+        Assert.Contains(SupportConfigKeys.PauseStatsWindowSamples, zero.Message);
+        ConfigException negative = Assert.Throws<ConfigException>(() => PauseLedgerConfig.FromSnapshot(Raw(p => p.Key == SupportConfigKeys.PauseInsideWordMs ? new(p.Key, "-1") : p)));
+        Assert.Contains(SupportConfigKeys.PauseInsideWordMs, negative.Message);
+        ConfigException missing = Assert.Throws<ConfigException>(() => PauseLedgerConfig.FromSnapshot(Raw(p => p.Key == SupportConfigKeys.PauseStatsWindowSamples ? null : p)));
+        Assert.Contains("pauseStatsWindowSamples", missing.Message);
+    }
+
+    [Theory]
+    [InlineData(0, 250)]
+    [InlineData(-1, 250)]
+    [InlineData(5, -1)]
+    public void PauseLedgerConfig_Constructor_RejectsOutOfRange(int window, int min) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PauseLedgerConfig(window, min));
+
+    [Fact]
+    public void PauseLedgerConfig_Constructor_AcceptsBounds()
+    {
+        var c = new PauseLedgerConfig(1, 0);
+        Assert.Equal((1, 0), (c.WindowSamples, c.MinPauseMs));
+    }
+
+    // --- R1: серии, лимит сессии, подсказка, проверка входа ---
+
+    [Fact]
+    public void SessionDownLimit_ResetsTheGoodSeries_NewSessionNeedsAFullSeries()
+    {
+        const SupportLevel L = SupportLevel.L3;
+        SupportRules r = Rules();
+        SupportDecision blocked = Run(new(L), Rep(3, Good(L)), down: 2, r: r);
+        Assert.Equal(SupportReason.SessionDownLimit, blocked.Reason);
+        Assert.Equal(0, blocked.State.GoodInRow);
+        SupportDecision one = r.Decide(blocked.State, Good(L), "learning", true, 0);   // новая сессия
+        Assert.Equal(SupportReason.NoChange, one.Reason);
+        Assert.Equal(1, one.State.GoodInRow);
+        Assert.Equal(SupportReason.StepDown, Run(blocked.State, Rep(3, Good(L)), r: r).Reason);
+    }
+
+    [Fact]
+    public void AtBottom_ResetsTheGoodSeries_AtTop_ResetsTheErrorSeries()
+    {
+        SupportDecision bottom = Run(new(SupportLevel.L0), Rep(3, Good(SupportLevel.L0)));
+        Assert.Equal(SupportReason.AtBottom, bottom.Reason);
+        Assert.Equal(0, bottom.State.GoodInRow);
+        SupportDecision top = Run(new(SupportLevel.L4), Rep(2, ProcessError(SupportLevel.L4)));
+        Assert.Equal(SupportReason.AtTop, top.Reason);
+        Assert.Equal(0, top.State.ProcessErrorsInRow);
+    }
+
+    [Fact]
+    public void HintWithProcessError_NeitherGrowsNorResetsErrors_ButResetsGood()
+    {
+        const SupportLevel L = SupportLevel.L3;
+        var hintWrong = new SupportAttempt(L, false, 0.9, HintUsed: true);
+        SupportDecision d = Rules().Decide(new SupportState(L, 0, 2, 1), hintWrong, "learning", true, 0);
+        Assert.Equal(new SupportState(L, 0, 0, 1), d.State);
+        Assert.Equal(SupportReason.NoChange, d.Reason);
+        // ошибка, подсказка с ошибкой, ошибка — всё равно две ошибки подряд
+        Assert.Equal(SupportReason.StepUpProcessErrors, Run(new(L), [ProcessError(L), hintWrong, ProcessError(L)]).Reason);
+        Assert.Equal(1, Run(new(L), [hintWrong, ProcessError(L)]).State.ProcessErrorsInRow);
+    }
+
+    [Fact]
+    public void ProcessNotEvaluated_DoesNotResetTheErrorSeries_ButResetsGood()
+    {
+        const SupportLevel L = SupportLevel.L3;
+        SupportDecision d = Rules().Decide(new SupportState(L, 0, 2, 1), new SupportAttempt(L, null, 0.9), "learning", true, 0);
+        Assert.Equal(new SupportState(L, 0, 0, 1), d.State);
+        Assert.Equal(SupportReason.StepUpProcessErrors, Run(new(L), [ProcessError(L), new SupportAttempt(L, null, 0.9), ProcessError(L)]).Reason);
+    }
+
+    [Fact]
+    public void Decide_InvalidInput_Throws()
+    {
+        const SupportLevel L = SupportLevel.L3;
+        SupportRules r = Rules();
+        Assert.Throws<ArgumentException>(() => r.Decide(new SupportState(L, 0, -1, 0), Good(L), "learning", true, 0));
+        Assert.Throws<ArgumentException>(() => r.Decide(new SupportState(L, 0, 0, -1), Good(L), "learning", true, 0));
+        Assert.Throws<ArgumentException>(() => r.Decide(new SupportState(L), Good(L), "learning", true, -1));
+        Assert.Throws<ArgumentException>(() => r.Decide(new SupportState((SupportLevel)99), Good(L), "learning", true, 0));
+        Assert.Throws<ArgumentException>(() => r.Decide(new SupportState(L), Good((SupportLevel)99), "learning", true, 0));
     }
 
     [Theory]
@@ -416,6 +529,14 @@ public class SupportTests
         PauseLedger l = Ledger().Add(PauseKind.Word, [249, 250, 100]);
         Assert.Equal([250], l.Samples(PauseKind.Word));
         Assert.Equal(2, Ledger(minPauseMs: 100).Add(PauseKind.Word, [249, 100, 99]).Summary(PauseKind.Word).Samples);
+    }
+
+    [Fact]
+    public void Pauses_Restore_AppliesThresholdBeforeTrimming()
+    {
+        // R1 п.11: короткие отсчёты отбрасываются до обрезки окна, иначе они вытеснили бы годные
+        Assert.Equal([300], Ledger(3, 250).Restore(PauseKind.Word, [100, 300, 10, 20]).Samples(PauseKind.Word));
+        Assert.Equal([300, 400, 500], Ledger(3, 250).Restore(PauseKind.Word, [300, 400, 500, 10, 20, 30]).Samples(PauseKind.Word));
     }
 
     [Fact]

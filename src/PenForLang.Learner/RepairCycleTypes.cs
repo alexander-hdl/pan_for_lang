@@ -88,11 +88,17 @@ public enum RepairRefusal
     /// <summary>Событие уже обработано: сессия учтена или идентификатор попытки не больше последнего.</summary>
     DuplicateEvent,
 
-    /// <summary>Номер сессии меньше уже обработанного для этапов цикла.</summary>
+    /// <summary>
+    /// Номер сессии меньше уже обработанного для этапов цикла; для ошибки процесса — не больше сессии, на которой закончился предыдущий цикл
+    /// (повторная доставка старой ошибки не должна запускать ложный цикл).
+    /// </summary>
     StaleSession,
 
     /// <summary>Цикл по флагу «печатная привычка» для этой буквы уже запускался; повторно флаг цикл не запускает.</summary>
     PrintHabitAlreadyUsed,
+
+    /// <summary>Событие-попытка с идентификатором не больше нуля: идентификатор обязателен и положителен.</summary>
+    InvalidAttemptId,
 }
 
 /// <summary>Событие цикла исправления: все даты, номера занятий и идентификаторы приходят снаружи.</summary>
@@ -100,9 +106,21 @@ public enum RepairRefusal
 /// <param name="SessionNumber">Номер занятия, в котором оно случилось.</param>
 /// <param name="Date">Календарная дата.</param>
 /// <param name="Correct">Для попыток и проверки: верно ли (направление, процесс).</param>
-/// <param name="AttemptId">Для попыток и проверки: возрастающий идентификатор; не больше последнего обработанного — повтор доставки.</param>
-public readonly record struct RepairEvent(RepairEventKind Kind, int SessionNumber, DateOnly Date, bool Correct = true, long AttemptId = 0)
+/// <param name="AttemptId">
+/// Для попыток и проверки: положительный возрастающий идентификатор; не больше нуля — <see cref="RepairRefusal.InvalidAttemptId"/>,
+/// не больше последнего обработанного — повтор доставки. Значения по умолчанию нет: у попытки идентификатор задают явно.
+/// </param>
+public readonly record struct RepairEvent(RepairEventKind Kind, int SessionNumber, DateOnly Date, bool Correct, long AttemptId)
 {
+    /// <summary>
+    /// Событие без идентификатора попытки (запуск, слот, E06, снятие флага…). Если так создать событие-попытку, автомат отклонит его
+    /// как <see cref="RepairRefusal.InvalidAttemptId"/>.
+    /// </summary>
+    public RepairEvent(RepairEventKind kind, int sessionNumber, DateOnly date, bool correct = true)
+        : this(kind, sessionNumber, date, correct, 0)
+    {
+    }
+
     /// <summary>Событие несёт идентификатор попытки и защищено от повторной доставки.</summary>
     public static bool IsAttempt(RepairEventKind kind) =>
         kind is RepairEventKind.SlowAttempt or RepairEventKind.InterleavedAttempt

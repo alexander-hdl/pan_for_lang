@@ -67,8 +67,9 @@ public sealed record SupportConfig
         foreach (string status in SupportConfigKeys.FormStatusKeys)
         {
             string key = SupportConfigKeys.FormForCorrectPrefix + "." + status;
+            int before = issues.Count;
             double value = SupportRead.Read(issues, key, () => snapshot.GetDouble(key));
-            if (issues.Count == 0 && !(value > 0 && value <= 1))
+            if (issues.Count == before && !(value > 0 && value <= 1))
             {
                 issues.Add($"{key}: must be in (0, 1]");
             }
