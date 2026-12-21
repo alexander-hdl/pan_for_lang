@@ -11,5 +11,21 @@
   "t.up": { "text": "вверх, выше середины строки" },
   "t.downSameLine": { "text": "вниз по той же линии" },
   "t.undercurveOut": { "text": "хвостик" },
-  "t.bar": { "text": "чёрточка слева направо" }
+  "t.bar": { "text": "чёрточка слева направо" },
+  "n.up": { "text": "вверх" },
+  "n.downStem": { "text": "вниз по наклонной" },
+  "n.upSameLine": { "text": "вверх по той же линии" },
+  "n.hump": { "text": "горбик" },
+  "n.downSlant": { "text": "вниз по наклонной" },
+  "n.undercurveOut": { "text": "хвостик" },
+  "d.rollUp": { "text": "перекат наверх" },
+  "d.backAround": { "text": "назад по кругу" },
+  "d.up": { "text": "вверх" },
+  "d.downSameLine": { "text": "вниз по той же линии" },
+  "d.tail": { "text": "хвостик" },
+  "s.up": { "text": "вверх и через вершину" },
+  "s.back": { "text": "вниз и назад" },
+  "s.undercurveOut": { "text": "хвостик" },
+  "s.over": { "text": "через вершину" },
+  "s.base": { "text": "по базовой линии" }
 }

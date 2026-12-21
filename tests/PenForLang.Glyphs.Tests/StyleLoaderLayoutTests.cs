@@ -99,7 +99,7 @@ public class StyleLoaderLayoutTests
 
         ValidationIssue issue = Assert.Single(result.Errors);
         Assert.Equal("pack.variantRules.variant", issue.Code);
-        Assert.Equal("variantRules[3].variant", issue.Path);
+        Assert.Equal("variantRules[2].variant", issue.Path);
         Assert.Contains("'i.after-high'", issue.Message, StringComparison.Ordinal);
     }
 
@@ -118,7 +118,7 @@ public class StyleLoaderLayoutTests
         Assert.Equal(0.12, jf2.Params["overshootU"]);
         Assert.True(style.Joins.Rules.Single(r => r.Family == "JF4").High);
         Assert.Contains(style.Joins.Rules, r => r.Family is null && r.AnyEntry && r.Shape == JoinShape.Break);
-        Assert.Equal(3, style.VariantRules.Length);
+        Assert.Equal(2, style.VariantRules.Length); // правило s.after-high вернётся вместе с глифом
         Assert.Equal(new VariantRule("e", ExitClass.High, "after-high"), style.VariantRules[0]);
         Assert.Equal(["m", "n"], style.MotorFamilies[0]);
         Assert.Equal(CapitalJoinMode.Break, style.CapitalJoinMode);

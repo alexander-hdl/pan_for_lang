@@ -8,7 +8,7 @@
 | Файл | Что |
 |---|---|
 | `style.json` | линейки, наклон, правила соединений JF1–JF9, варианты, политика отложенных штрихов, настройки анимации |
-| `glyphs/<символ>.<вариант>.json` | глифы: сейчас `a`, `i`, `t` (вариант `default`) |
+| `glyphs/<символ>.<вариант>.json` | глифы: сейчас `a`, `d`, `i`, `n`, `s`, `t` (вариант `default`) |
 | `labels/ru.json`, `labels/en.json` | словесные метки сегментов (из них собирается фраза буквы) |
 
 Схемы — `schemas/pfl.style.v1.schema.json`, `pfl.glyph.v1.schema.json`, `pfl.labels.v1.schema.json`.
@@ -22,6 +22,13 @@
 `docs/spikes/glyphs-v0/{a,i,t}.svg`. После сверки: поправить координаты, выставить `reviewed: true` и `reviewer`.
 
 ## Проверка и просмотр
+
+Сверка с шрифтом-подложкой и слова блока 1 (PNG, только в файл):
+
+```
+pfl preview letters content/styles/zaner-bloser -o docs/release/0.0.1/letters-block1.png
+pfl preview words content/styles/zaner-bloser -o docs/release/0.0.1/words-block1.png
+```
 
 ```
 pfl validate content/styles/zaner-bloser

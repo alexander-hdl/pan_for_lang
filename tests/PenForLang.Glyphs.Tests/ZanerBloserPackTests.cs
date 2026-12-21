@@ -33,11 +33,11 @@ public class ZanerBloserPackTests
     }
 
     [Fact]
-    public void Pack_has_exactly_the_default_glyphs_a_i_t_marked_illustrative_and_unreviewed()
+    public void Pack_has_exactly_the_default_glyphs_of_block_1_marked_illustrative_and_unreviewed()
     {
         Assert.Equal(
-            ["zaner-bloser/a.default", "zaner-bloser/i.default", "zaner-bloser/t.default"],
-            Shipped.Pack.Glyphs.Select(g => g.Id.ToString()).ToArray());
+            ["zaner-bloser/a.default", "zaner-bloser/d.default", "zaner-bloser/i.default", "zaner-bloser/n.default", "zaner-bloser/s.default", "zaner-bloser/t.default"],
+            Shipped.Pack.Glyphs.Select(g => g.Id.ToString()).OrderBy(id => id, StringComparer.Ordinal).ToArray());
         Assert.All(Shipped.Pack.Glyphs, glyph =>
         {
             Assert.Equal("illustrative", glyph.Meta.Source);
@@ -194,6 +194,8 @@ public class ZanerBloserPackTests
     [InlineData("i", 0)]
     [InlineData("t", 0)]
     [InlineData("a", 5)]
+    [InlineData("n", 0)]
+    [InlineData("d", 5)]
     public void Straight_stems_lean_forward_by_the_style_slant(string symbol, int segment)
     {
         Glyph glyph = Shipped.Glyph(symbol);
@@ -205,6 +207,59 @@ public class ZanerBloserPackTests
         double fromVertical = Math.Abs(Math.Abs(slant) - 180.0);
         Assert.Equal(Shipped.Style.SlantDeg!.Value, fromVertical, 1.5);
         Assert.True(direction.X < 0 && direction.Y < 0, "the stem runs down and to the left, so the letter leans to the right");
+    }
+
+    [Fact]
+    public void N_goes_down_retraces_up_the_same_line_and_makes_one_hump()
+    {
+        Glyph n = Shipped.Glyph("n");
+
+        Assert.Equal(EntryClass.Up, n.Entry.Class);
+        Assert.Equal(ExitClass.Base, n.Exit.Class);
+        Assert.Single(n.Strokes);
+        Assert.Empty(n.Deferred);
+        Assert.Contains("humps:1", n.Features);
+        GlyphSegment retrace = n.Strokes[0].Path.Segments[n.Checks.Retrace[0].Segment];
+        Assert.True(retrace.Retrace);
+        Assert.True(retrace.P3.Y > retrace.P0.Y, "the retrace goes up");
+        Assert.Equal(1.0, n.Strokes[0].Path.GetBounds().Max.Y, 1);
+        Assert.Contains(n.KeyPoints, k => k.Type == KeyPointType.HumpTop);
+    }
+
+    [Fact]
+    public void D_has_the_oval_of_a_and_a_stem_up_to_the_ascender_line()
+    {
+        Glyph a = Shipped.Glyph("a");
+        Glyph d = Shipped.Glyph("d");
+
+        Assert.Equal(EntryClass.C, d.Entry.Class);
+        Assert.Contains("closedOval", d.Features);
+        Assert.Contains("ascender", d.Features);
+        Assert.Equal(a.Entry.Point, d.Entry.Point);
+        Assert.Equal(a.Advance, d.Advance, 6);
+
+        // Первые четыре сегмента (овал) совпадают с a до знака.
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(a.Strokes[0].Path.Segments[i].P0, d.Strokes[0].Path.Segments[i].P0);
+            Assert.Equal(a.Strokes[0].Path.Segments[i].P3, d.Strokes[0].Path.Segments[i].P3);
+        }
+
+        Assert.Equal(Shipped.Style.Lines.Ascender, d.Strokes[0].Path.GetBounds().Max.Y, 1);
+        Assert.True(d.Strokes[0].Path.Segments[5].Retrace);
+    }
+
+    [Fact]
+    public void S_rises_to_the_x_height_and_returns_to_the_baseline_with_an_undercurve_exit()
+    {
+        Glyph s = Shipped.Glyph("s");
+
+        Assert.Equal(EntryClass.Up, s.Entry.Class);
+        Assert.Equal(ExitClass.Base, s.Exit.Class);
+        Assert.Single(s.Strokes);
+        Assert.Empty(s.Deferred);
+        Assert.InRange(s.Strokes[0].Path.GetBounds().Max.Y, 0.95, 1.1);
+        Assert.InRange(s.Strokes[0].Path.GetBounds().Min.Y, -0.03, 0.03);
     }
 
     [Fact]
@@ -241,6 +296,8 @@ public class ZanerBloserPackTests
         Assert.Equal("roll up — back around — up — down the same line — tail", Shipped.Pack.BuildPhrase(Shipped.Glyph("a"), "en"));
         Assert.Equal("вверх — вниз по наклонной — хвостик — точка сверху", Shipped.Pack.BuildPhrase(Shipped.Glyph("i"), "ru"));
         Assert.Equal("up, above the midline — down the same line — tail — bar, left to right", Shipped.Pack.BuildPhrase(Shipped.Glyph("t"), "en"));
+        Assert.Equal("up — slant down — back up the same line — hump — slant down — tail", Shipped.Pack.BuildPhrase(Shipped.Glyph("n"), "en"));
+        Assert.Equal("roll up — back around — up — down the same line — tail", Shipped.Pack.BuildPhrase(Shipped.Glyph("d"), "en"));
     }
 
     [Fact]

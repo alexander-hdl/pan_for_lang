@@ -239,7 +239,7 @@ public static class StyleCommands
         return found is not null;
     }
 
-    private static bool TryOpenPackage(
+    internal static bool TryOpenPackage(
         string styleArgument,
         string? contentRoot,
         TextWriter error,
