@@ -1,0 +1,25 @@
+{
+  "schema": "pfl.sound-cards/1",
+  "cards": [
+    {
+      "id": "sc-h",
+      "graphemes": [
+        "h"
+      ],
+      "phoneme": "h",
+      "illustration": "media/sound-cards/h.svg",
+      "audio": "phoneme/h#v1",
+      "captionKey": "soundCard.h"
+    },
+    {
+      "id": "sc-r",
+      "graphemes": [
+        "r"
+      ],
+      "phoneme": "r",
+      "illustration": "media/sound-cards/r.svg",
+      "audio": "phoneme/r#v1",
+      "captionKey": "soundCard.r"
+    }
+  ]
+}

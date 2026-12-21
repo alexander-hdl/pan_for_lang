@@ -31,7 +31,7 @@ public sealed class DirectoryContentSource : IContentSource
     public bool Exists(string relativePath)
     {
         ContentPath.Validate(relativePath);
-        return File.Exists(Resolve(relativePath));
+        return ExistsExactCase(relativePath);
     }
 
     /// <inheritdoc />
@@ -39,7 +39,7 @@ public sealed class DirectoryContentSource : IContentSource
     {
         ContentPath.Validate(relativePath);
         string full = Resolve(relativePath);
-        if (!File.Exists(full))
+        if (!ExistsExactCase(relativePath))
         {
             throw new FileNotFoundException($"Content '{relativePath}' not found.", relativePath);
         }
@@ -63,6 +63,32 @@ public sealed class DirectoryContentSource : IContentSource
                 .Select(path => Path.GetRelativePath(_root, path).Replace('\\', '/'))
                 .Order(StringComparer.Ordinal),
         ];
+    }
+
+    /// <summary>
+    /// Файл есть и каждый сегмент пути совпадает по регистру (контракт <see cref="IContentSource"/> различает регистр;
+    /// на Windows и macOS файловая система — нет, поэтому имена сверяются перечислением каталога).
+    /// </summary>
+    private bool ExistsExactCase(string relativePath)
+    {
+        string current = _root;
+        string[] segments = relativePath.Split('/');
+        for (int i = 0; i < segments.Length; i++)
+        {
+            bool last = i == segments.Length - 1;
+            string? match = (last
+                ? Directory.EnumerateFiles(current)
+                : Directory.EnumerateDirectories(current))
+                .FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), segments[i], StringComparison.Ordinal));
+            if (match is null)
+            {
+                return false;
+            }
+
+            current = match;
+        }
+
+        return true;
     }
 
     private string Resolve(string relativePath) => Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));

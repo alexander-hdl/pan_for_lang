@@ -1,0 +1,20 @@
+{
+  "schema": "pfl.phrases/1",
+  "phrases": [
+    {
+      "id": "a-cat-on-a-mat",
+      "en": "a cat on a mat",
+      "audio": "phrase/a-cat-on-a-mat#v1"
+    },
+    {
+      "id": "a-map-in-a-pot",
+      "en": "a map in a pot",
+      "audio": "phrase/a-map-in-a-pot#v1"
+    },
+    {
+      "id": "i-can-sit",
+      "en": "I can sit.",
+      "audio": "phrase/i-can-sit#v1"
+    }
+  ]
+}

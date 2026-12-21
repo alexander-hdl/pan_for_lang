@@ -40,6 +40,7 @@ public static class AllowedGraph
             [Prefix + "Tools.Cli"] =
             [
                 Prefix + "Core", Prefix + "Ink", Prefix + "Glyphs", Prefix + "Evaluation", Prefix + "Testing",
+                Prefix + "Curriculum", // T1.12: pfl validate загружает контент-пакет
             ],
             // InkLab (V0.9) — инструмент разработчика: может ссылаться на продуктовые сборки, продукт на него — нет.
             // Вкладки «Глифы» и «Разбор» (T0.1 и далее) добавят Evaluation; пока он не нужен.

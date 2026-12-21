@@ -1,0 +1,527 @@
+{
+  "schema": "pfl.words/1",
+  "words": [
+    {
+      "id": "hen",
+      "text": "hen",
+      "graphemes": [
+        {
+          "g": "h",
+          "at": [
+            0
+          ],
+          "ph": "h"
+        },
+        {
+          "g": "e",
+          "at": [
+            1
+          ],
+          "ph": "e"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "курица"
+      },
+      "themes": [
+        "animals"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/hen#v1"
+      ],
+      "images": [
+        "media/words/hen.svg",
+        "media/words/hen-2.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"hen\".",
+          "audio": "phrase/hen-1#v1"
+        },
+        {
+          "en": "Look at the hen.",
+          "audio": "phrase/hen-2#v1"
+        }
+      ],
+      "mnemonic": {
+        "image": "media/mnemonic/hen.svg",
+        "ru": "Курица сидит на яйцах."
+      },
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "hat",
+      "text": "hat",
+      "graphemes": [
+        {
+          "g": "h",
+          "at": [
+            0
+          ],
+          "ph": "h"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "t",
+          "at": [
+            2
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "шляпа"
+      },
+      "themes": [
+        "clothes"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/hat#v1"
+      ],
+      "images": [
+        "media/words/hat.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"hat\".",
+          "audio": "phrase/hat-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [
+        "cat"
+      ],
+      "dictation": true
+    },
+    {
+      "id": "red",
+      "text": "red",
+      "graphemes": [
+        {
+          "g": "r",
+          "at": [
+            0
+          ],
+          "ph": "r"
+        },
+        {
+          "g": "e",
+          "at": [
+            1
+          ],
+          "ph": "e"
+        },
+        {
+          "g": "d",
+          "at": [
+            2
+          ],
+          "ph": "d"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "красный"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/red#v1"
+      ],
+      "images": [
+        "media/words/red.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"red\".",
+          "audio": "phrase/red-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "sun",
+      "text": "sun",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "u",
+          "at": [
+            1
+          ],
+          "ph": "ʌ"
+        },
+        {
+          "g": "n",
+          "at": [
+            2
+          ],
+          "ph": "n"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "солнце"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/sun#v1"
+      ],
+      "images": [
+        "media/words/sun.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"sun\".",
+          "audio": "phrase/sun-1#v1"
+        },
+        {
+          "en": "Look at the sun.",
+          "audio": "phrase/sun-2#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "cup",
+      "text": "cup",
+      "graphemes": [
+        {
+          "g": "c",
+          "at": [
+            0
+          ],
+          "ph": "k"
+        },
+        {
+          "g": "u",
+          "at": [
+            1
+          ],
+          "ph": "ʌ"
+        },
+        {
+          "g": "p",
+          "at": [
+            2
+          ],
+          "ph": "p"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "чашка"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVC",
+      "audio": [
+        "word/cup#v1"
+      ],
+      "images": [
+        "media/words/cup.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"cup\".",
+          "audio": "phrase/cup-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "nest",
+      "text": "nest",
+      "graphemes": [
+        {
+          "g": "n",
+          "at": [
+            0
+          ],
+          "ph": "n"
+        },
+        {
+          "g": "e",
+          "at": [
+            1
+          ],
+          "ph": "e"
+        },
+        {
+          "g": "s",
+          "at": [
+            2
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "t",
+          "at": [
+            3
+          ],
+          "ph": "t"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "гнездо"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CVCC",
+      "audio": [
+        "word/nest#v1"
+      ],
+      "images": [
+        "media/words/nest.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"nest\".",
+          "audio": "phrase/nest-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "step",
+      "text": "step",
+      "graphemes": [
+        {
+          "g": "s",
+          "at": [
+            0
+          ],
+          "ph": "s"
+        },
+        {
+          "g": "t",
+          "at": [
+            1
+          ],
+          "ph": "t"
+        },
+        {
+          "g": "e",
+          "at": [
+            2
+          ],
+          "ph": "e"
+        },
+        {
+          "g": "p",
+          "at": [
+            3
+          ],
+          "ph": "p"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "шаг"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CCVC",
+      "audio": [
+        "word/step#v1"
+      ],
+      "images": [
+        "media/words/step.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"step\".",
+          "audio": "phrase/step-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "drum",
+      "text": "drum",
+      "graphemes": [
+        {
+          "g": "d",
+          "at": [
+            0
+          ],
+          "ph": "d"
+        },
+        {
+          "g": "r",
+          "at": [
+            1
+          ],
+          "ph": "r"
+        },
+        {
+          "g": "u",
+          "at": [
+            2
+          ],
+          "ph": "ʌ"
+        },
+        {
+          "g": "m",
+          "at": [
+            3
+          ],
+          "ph": "m"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "барабан"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "complexity": "CCVC",
+      "audio": [
+        "word/drum#v1"
+      ],
+      "images": [
+        "media/words/drum.svg"
+      ],
+      "examples": [
+        {
+          "en": "Say \"drum\".",
+          "audio": "phrase/drum-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "I",
+      "text": "I",
+      "graphemes": [
+        {
+          "g": "I",
+          "at": [
+            0
+          ],
+          "ph": "aɪ"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "я"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": true,
+      "audio": [
+        "word/I#v1"
+      ],
+      "images": [],
+      "examples": [
+        {
+          "en": "Say \"I\".",
+          "audio": "phrase/I-1#v1"
+        }
+      ],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": true
+    },
+    {
+      "id": "Pam",
+      "text": "Pam",
+      "graphemes": [
+        {
+          "g": "P",
+          "at": [
+            0
+          ],
+          "ph": "p"
+        },
+        {
+          "g": "a",
+          "at": [
+            1
+          ],
+          "ph": "æ"
+        },
+        {
+          "g": "m",
+          "at": [
+            2
+          ],
+          "ph": "m"
+        }
+      ],
+      "block": "B3",
+      "translation": {
+        "ru": "Пэм (имя)"
+      },
+      "themes": [
+        "misc"
+      ],
+      "heart": false,
+      "audio": [
+        "word/Pam#v1"
+      ],
+      "images": [
+        "media/words/Pam.svg"
+      ],
+      "examples": [],
+      "mnemonic": null,
+      "minimalPairs": [],
+      "dictation": false
+    }
+  ]
+}
