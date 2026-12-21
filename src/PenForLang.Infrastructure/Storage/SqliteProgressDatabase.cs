@@ -63,16 +63,29 @@ public sealed class SqliteProgressDatabase : IProgressDatabase
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>Перед откатом в <c>Dispose</c> транзакции вызывается этот хук (тесты: имитация сбоя отката). В продукте <c>null</c>.</summary>
+    internal Action? RollbackProbe { get; set; }
+
+    /// <summary>Начинает транзакцию. Сбой движка или соединения превращается в <see cref="StorageException"/> (<see cref="StorageKeys"/>).</summary>
+    /// <exception cref="StorageException">Транзакция уже открыта или SQLite не смогла её начать.</exception>
     public IProgressTransaction Begin()
     {
         if (_transactionOpen)
         {
-            throw new InvalidOperationException("A transaction is already open on this database.");
+            throw new StorageException(StorageKeys.TransactionOpen);
         }
 
         _transactionOpen = true;
-        return new SqliteProgressTransaction(_connection, _clock, () => _transactionOpen = false);
+        try
+        {
+            var inner = new SqliteProgressTransaction(_connection, _clock, () => _transactionOpen = false, RollbackProbe);
+            return new GuardedProgressTransaction(inner);
+        }
+        catch (Exception ex) when (StorageGuard.IsStorageFailure(ex))
+        {
+            _transactionOpen = false;
+            throw StorageGuard.Wrap(ex);
+        }
     }
 
     /// <inheritdoc />

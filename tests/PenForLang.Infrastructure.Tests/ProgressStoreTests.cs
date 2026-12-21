@@ -322,7 +322,7 @@ public class ProgressStoreTests
         using var db = new TempDb();
         using SqliteProgressDatabase database = Support.Open(db);
         using IProgressTransaction tx = database.Begin();
-        Assert.Throws<InvalidOperationException>(() => database.Begin());
+        Assert.Equal(StorageKeys.TransactionOpen, Assert.Throws<StorageException>(() => database.Begin()).Message);
     }
 
     [Fact]

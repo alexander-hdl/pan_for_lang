@@ -21,7 +21,24 @@ public sealed record TaskRunResult(TaskSpec Task, ExerciseResult Result, IReadOn
 /// <param name="TasksRun">Сколько заданий запущено (повторы считаются отдельно).</param>
 /// <param name="AttemptsRecorded">Сколько попыток записано в журнал.</param>
 /// <param name="MissingAssets">Какие клипы и картинки в пакете отсутствуют (без повторов).</param>
-public sealed record LessonSummary(long SessionId, string EndReason, int TasksRun, int AttemptsRecorded, IReadOnlyList<MissingAsset> MissingAssets);
+/// <param name="ErrorKey">Ключ сбоя записи (<c>lesson.save.failed</c>), если занятие перешло в <see cref="LessonStatus.Failed"/>; иначе <c>null</c>.</param>
+/// <param name="FactsFailedCount">Сколько попыток осталось без фактов из-за сбоя их построения (не сбой хранилища; занятие шло дальше).</param>
+public sealed record LessonSummary(
+    long SessionId, string EndReason, int TasksRun, int AttemptsRecorded, IReadOnlyList<MissingAsset> MissingAssets,
+    string? ErrorKey = null, int FactsFailedCount = 0);
+
+/// <summary>Состояние занятия.</summary>
+public enum LessonStatus
+{
+    /// <summary>Идёт: задания выдаются, попытки пишутся.</summary>
+    Active,
+
+    /// <summary>Сбой записи: попытки больше не пишутся, новых заданий нет (<see cref="LessonSession.ErrorKey"/>). Остаётся таким и после <see cref="LessonSession.FinishAsync"/>.</summary>
+    Failed,
+
+    /// <summary>Закрыто без сбоев.</summary>
+    Finished,
+}
 
 /// <summary>
 /// Одно занятие: выдаёт задания рантайму (<see cref="SessionRuntime"/>) и запускает их. Состояние живёт в памяти и в базе;
@@ -29,7 +46,10 @@ public sealed record LessonSummary(long SessionId, string EndReason, int TasksRu
 /// </summary>
 /// <remarks>
 /// Запись: после каждой оценённой попытки — одна транзакция (факты → <see cref="KnowledgeUpdater"/>, паузы между штрихами → <c>pause_stats</c>, фиксация).
-/// Сбой записи пишется в <see cref="ILessonLog"/> и занятие не прерывает; изменения этой попытки тогда откатываются целиком.
+/// Сбой записи (<see cref="StorageException"/>, <see cref="InvalidOperationException"/>, <see cref="ArgumentException"/>) откатывает транзакцию этой попытки целиком,
+/// пишется в <see cref="ILessonLog"/> (<c>lesson.save.failed</c>) и переводит занятие в <see cref="LessonStatus.Failed"/>: дальше состояние молча не копится —
+/// <see cref="NextTask"/> возвращает <c>null</c>, <see cref="RunTaskAsync"/> бросает <see cref="LessonFailedException"/>, <see cref="FinishAsync"/> закрывает занятие с причиной <c>failed</c>.
+/// Сбой построения фактов — не сбой хранилища: занятие идёт, счётчик в <see cref="LessonSummary.FactsFailedCount"/> растёт.
 /// </remarks>
 public sealed class LessonSession
 {
@@ -41,6 +61,7 @@ public sealed class LessonSession
     private int _stepsDown;
     private int _tasksRun;
     private int _attemptsRecorded;
+    private int _factsFailed;
     private LessonSummary? _summary;
     private List<FactUpdate> _taskUpdates = [];
 
@@ -74,18 +95,34 @@ public sealed class LessonSession
     /// <summary>Журнал отсутствующих ресурсов занятия: его же отдают в <see cref="AudioPlayback"/> и <see cref="ImagePresenter"/> адаптера хоста.</summary>
     public IAssetLog AssetLog => _assetLog;
 
-    /// <summary>Следующее задание или <c>null</c>, если очередь пуста.</summary>
-    public TaskSpec? NextTask() => _runtime.Next();
+    /// <summary>Ключ записи в журнале и в <see cref="ErrorKey"/> при сбое сохранения.</summary>
+    public const string SaveFailedKey = "lesson.save.failed";
+
+    /// <summary>Состояние занятия: <see cref="LessonStatus.Active"/> до сбоя записи или закрытия.</summary>
+    public LessonStatus Status { get; private set; } = LessonStatus.Active;
+
+    /// <summary>Ключ причины сбоя (<c>lesson.save.failed</c>) при <see cref="LessonStatus.Failed"/>; иначе <c>null</c>.</summary>
+    public string? ErrorKey { get; private set; }
+
+    /// <summary>Следующее задание; <c>null</c>, если очередь пуста, занятие закрыто или <see cref="Status"/> = <see cref="LessonStatus.Failed"/>.</summary>
+    public TaskSpec? NextTask() => Status == LessonStatus.Active ? _runtime.Next() : null;
 
     /// <summary>
     /// Запускает задание: сценарий из реестра, оценка через шов с записью, затем факты, которых шов не видел
     /// («Не помню» в E39 и выбор в E14). Результат сообщается рантайму (повторы). Ошибка сценария не бросается: задание считается выполненным без попыток.
     /// </summary>
     /// <exception cref="InvalidOperationException">Задание не выдано <see cref="NextTask"/>.</exception>
+    /// <exception cref="LessonFailedException">Занятие уже в состоянии <see cref="LessonStatus.Failed"/>: новые задания не запускаются.
+    /// Сбой, случившийся внутри этого задания, исключения не даёт: задание дорабатывает, а состояние меняется на <see cref="LessonStatus.Failed"/>.</exception>
     public async Task<TaskRunResult> RunTaskAsync(TaskSpec task, IExerciseHost host, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(host);
+        if (Status == LessonStatus.Failed)
+        {
+            throw new LessonFailedException(ErrorKey ?? SaveFailedKey);
+        }
+
         _taskUpdates = [];
         _tasksRun++;
         ExerciseResult result;
@@ -108,10 +145,15 @@ public sealed class LessonSession
 
         foreach (AttemptRecord attempt in result.Attempts)
         {
+            if (attempt.FactsFailed)
+            {
+                _factsFailed++;   // в журнал уже написал AttemptAssessor (lesson.facts.failed), второй раз не пишем
+            }
+
             await RecordUnseenAsync(task, attempt).ConfigureAwait(false);
         }
 
-        if (task.ExerciseCode == "E01" && result.End == ExerciseEndReason.Completed && !task.MeasurementOnly)
+        if (Status == LessonStatus.Active && task.ExerciseCode == "E01" && result.End == ExerciseEndReason.Completed && !task.MeasurementOnly)
         {
             MarkDemoShown(task);
         }
@@ -125,21 +167,67 @@ public sealed class LessonSession
         return new TaskRunResult(task, result, _taskUpdates);
     }
 
-    /// <summary>Закрывает занятие: пишет <c>sessions.ended_at</c> и причину, сохраняет статистику пауз. Повторный вызов возвращает ту же сводку.</summary>
-    /// <param name="endReason">Причина окончания (<c>completed</c>, <c>aborted</c>…).</param>
+    /// <summary>
+    /// Закрывает занятие: пишет <c>sessions.ended_at</c> и причину, сохраняет статистику пауз. Повторный вызов возвращает ту же сводку.
+    /// Не бросает сбоев хранилища: если занятие уже в <see cref="LessonStatus.Failed"/>, причиной пишется <c>failed</c> (запись пытается пройти),
+    /// а если не удалась запись самого закрытия — занятие переходит в <see cref="LessonStatus.Failed"/>, и сбой виден в <see cref="LessonSummary.ErrorKey"/>.
+    /// </summary>
+    /// <param name="endReason">Причина окончания (<c>completed</c>, <c>aborted</c>…); при сбое записи заменяется на <c>failed</c>.</param>
     public Task<LessonSummary> FinishAsync(string endReason)
     {
         ArgumentException.ThrowIfNullOrEmpty(endReason);
         if (_summary is null)
         {
-            using IProgressTransaction tx = _svc.Database.Begin();
-            tx.Sessions.End(SessionId, endReason, null);
-            tx.Pauses.Save(ProfileId, _pauses, LocalDate);
-            tx.Commit();
-            _summary = new LessonSummary(SessionId, endReason, _tasksRun, _attemptsRecorded, _assetLog.Items);
+            string reason = Status == LessonStatus.Failed ? FailedReason : endReason;
+            try
+            {
+                // Закрытие занятия — отдельная транзакция: причина окончания должна сохраниться, даже если не удалось записать паузы.
+                using (IProgressTransaction tx = _svc.Database.Begin())
+                {
+                    tx.Sessions.End(SessionId, reason, null);
+                    tx.Commit();
+                }
+
+                using (IProgressTransaction tx = _svc.Database.Begin())
+                {
+                    tx.Pauses.Save(ProfileId, _pauses, LocalDate);
+                    tx.Commit();
+                }
+            }
+            catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
+            {
+                // Закрытие не записалось (или записалось, а паузы нет): занятие всё равно закрывается в памяти как сбойное.
+                reason = FailedReason;
+                if (Status == LessonStatus.Failed)
+                {
+                    _svc.Log.Warn("lesson.finish.failed", ex.Message);   // первый сбой уже записан как lesson.save.failed
+                }
+                else
+                {
+                    Fail("finish", ex);
+                }
+            }
+
+            if (Status == LessonStatus.Active)
+            {
+                Status = LessonStatus.Finished;
+            }
+
+            _summary = new LessonSummary(SessionId, reason, _tasksRun, _attemptsRecorded, _assetLog.Items, ErrorKey, _factsFailed);
         }
 
         return Task.FromResult(_summary);
+    }
+
+    /// <summary>Причина окончания занятия со сбоем записи (<c>sessions.end_reason</c>).</summary>
+    public const string FailedReason = "failed";
+
+    /// <summary>Переводит занятие в <see cref="LessonStatus.Failed"/> и пишет в журнал <c>lesson.save.failed</c>.</summary>
+    private void Fail(string where, Exception ex)
+    {
+        _svc.Log.Warn(SaveFailedKey, $"{where}: {ex.Message}");
+        Status = LessonStatus.Failed;
+        ErrorKey = SaveFailedKey;
     }
 
     private ExerciseContext BuildContext(TaskSpec task)
@@ -221,7 +309,7 @@ public sealed class LessonSession
         }
         catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
         {
-            _svc.Log.Warn("lesson.demo.failed", $"{task.ExerciseCode}: {ex.Message}");
+            Fail($"{task.ExerciseCode} demo", ex);
         }
     }
 
@@ -254,6 +342,7 @@ public sealed class LessonSession
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException)
         {
+            _factsFailed++;
             _svc.Log.Warn("lesson.facts.failed", $"{task.ExerciseCode}: {ex.Message}");
         }
 
@@ -272,13 +361,13 @@ public sealed class LessonSession
 
     /// <summary>
     /// Одна транзакция на попытку: знания (<see cref="KnowledgeUpdater.ApplyFacts"/>), карточка значения после первого слова E37, паузы, фиксация.
-    /// Сбой — в журнал, изменения транзакции откатываются, ледгер паузы в памяти не меняется.
+    /// Сбой — в журнал, изменения транзакции откатываются, ледгер паузы в памяти не меняется, занятие переходит в <see cref="LessonStatus.Failed"/>.
     /// </summary>
     private void Save(TaskSpec task, IReadOnlyList<AttemptFacts> facts, IReadOnlyList<AttemptStatusExtras> extras, InkAttempt? ink)
     {
-        if (facts.Count == 0)
+        if (facts.Count == 0 || Status != LessonStatus.Active)
         {
-            return;
+            return;   // после сбоя записи новые попытки не пишутся и состояние молча не копится
         }
 
         try
@@ -306,7 +395,7 @@ public sealed class LessonSession
         }
         catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
         {
-            _svc.Log.Warn("lesson.save.failed", $"{task.ExerciseCode}: {ex.Message}");
+            Fail(task.ExerciseCode, ex);
         }
     }
 

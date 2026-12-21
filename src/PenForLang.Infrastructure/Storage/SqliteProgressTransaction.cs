@@ -15,13 +15,16 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
     private readonly SqliteTransaction _tx;
     private readonly IClock _clock;
     private readonly Action _onClose;
+    private readonly Action? _rollbackProbe;
     private bool _done;
+    private bool _disposed;
 
-    public SqliteProgressTransaction(SqliteConnection connection, IClock clock, Action onClose)
+    public SqliteProgressTransaction(SqliteConnection connection, IClock clock, Action onClose, Action? rollbackProbe = null)
     {
         _connection = connection;
         _clock = clock;
         _onClose = onClose;
+        _rollbackProbe = rollbackProbe;
         _tx = connection.BeginTransaction();
     }
 
@@ -43,16 +46,46 @@ internal sealed class SqliteProgressTransaction : IProgressTransaction, IProfile
         _done = true;
     }
 
+    /// <summary>
+    /// Откат без Commit. Не бросает: сбой отката глотается (исходная ошибка вызывающего не маскируется), а колбэк закрытия вызывается всегда —
+    /// иначе база навсегда осталась бы «с открытой транзакцией». Если откат не удался, <see cref="SqliteTransaction.Dispose"/> повторяет его сам.
+    /// </summary>
     public void Dispose()
     {
-        if (!_done)
+        if (_disposed)
         {
-            _tx.Rollback();
-            _done = true;
+            return;   // повторный Dispose не должен «закрыть» чужую, уже открытую следующую транзакцию
         }
 
-        _tx.Dispose();
-        _onClose();
+        _disposed = true;
+        try
+        {
+            if (!_done)
+            {
+                _done = true;
+                _rollbackProbe?.Invoke();
+                _tx.Rollback();
+            }
+        }
+        catch (Exception ex) when (StorageGuard.IsStorageFailure(ex))
+        {
+            // Откат не удался: SQLite откатит транзакцию при закрытии соединения; здесь важно лишь освободить слот.
+        }
+        finally
+        {
+            try
+            {
+                _tx.Dispose();
+            }
+            catch (Exception ex) when (StorageGuard.IsStorageFailure(ex))
+            {
+                // Сбой освобождения глотается по той же причине.
+            }
+            finally
+            {
+                _onClose();
+            }
+        }
     }
 
     // ---- profiles ----

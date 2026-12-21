@@ -25,6 +25,9 @@ internal sealed class ScriptedEvaluator : IAttemptEvaluator
 
     public Func<TaskSpec, bool> ThrowWhen { get; set; } = _ => false;
 
+    /// <summary>Подсовывает оценку чужого элемента: сборщик фактов отвергает её (сбой построения фактов, а не хранилища).</summary>
+    public Func<TaskSpec, bool> MismatchWhen { get; set; } = _ => false;
+
     public int Calls { get; private set; }
 
     public Task<EvaluatedAttempt?> EvaluateAsync(TaskSpec task, InkAttempt ink, AttemptEvaluationMode mode, CancellationToken ct)
@@ -56,6 +59,11 @@ internal sealed class ScriptedEvaluator : IAttemptEvaluator
             },
             new AttemptStatusExtras { Mode = AttemptMode.Copy, Form = 0.9 },
             findings);
+        if (MismatchWhen(task))
+        {
+            evaluated = evaluated with { Input = evaluated.Input with { Target = evaluated.Input.Target with { Item = new ItemId("letter/zaner-bloser/zz") } } };
+        }
+
         return Task.FromResult<EvaluatedAttempt?>(evaluated);
     }
 }
@@ -69,6 +77,7 @@ internal sealed class LessonRig : IDisposable
 
     private readonly TempDb _file = new();
     private SqliteProgressDatabase _db;
+    private IProgressDatabase? _override;
 
     private readonly IAssetLog? _assetLog;
 
@@ -105,7 +114,17 @@ internal sealed class LessonRig : IDisposable
 
     public LessonService Service { get; private set; }
 
-    public IProgressDatabase Database => _db;
+    public IProgressDatabase Database => _override ?? _db;
+
+    /// <summary>Подменяет базу, с которой работает сервис (обёртка над настоящей SQLite), и пересоздаёт сервис.</summary>
+    public void UseDatabase(Func<IProgressDatabase, IProgressDatabase> wrap)
+    {
+        _override = wrap(_db);
+        Service = NewService();
+    }
+
+    /// <summary>Настоящая база без обёрток: чтение итогов в тестах.</summary>
+    public SqliteProgressDatabase RawDatabase => _db;
 
     public TempDb File => _file;
 
@@ -114,6 +133,7 @@ internal sealed class LessonRig : IDisposable
     {
         _db.Dispose();
         _db = Support.Open(_file, Clock);
+        _override = null;
         Service = NewService();
     }
 
@@ -148,7 +168,7 @@ internal sealed class LessonRig : IDisposable
     }
 
     private LessonService NewService() =>
-        new(_db, Clock, Config, Pack, Content.Value, Evaluator, new ImmediateExerciseDelay(Clock), Log, _assetLog);
+        new(_override ?? _db, Clock, Config, Pack, Content.Value, Evaluator, new ImmediateExerciseDelay(Clock), Log, _assetLog);
 
     private static InMemoryContentSource LoadContent()
     {
