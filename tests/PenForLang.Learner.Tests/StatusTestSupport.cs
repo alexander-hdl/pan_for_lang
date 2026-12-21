@@ -38,7 +38,9 @@ internal static class StatusTestSupport
         double? form = 0.9,
         StopErrorKind stop = StopErrorKind.None,
         bool? processOk = null,
-        int? session = null,
+        long? session = null,
+        bool noSession = false,
+        int? interval = null,
         LetterContext? context = null,
         bool phraseStart = false,
         string? pair = null,
@@ -48,14 +50,15 @@ internal static class StatusTestSupport
         {
             Id = id,
             Date = Origin.AddDays(day),
-            Session = session ?? day,
+            Session = noSession ? null : session ?? day,
+            HeadReviewIntervalDays = interval,
             Level = level,
             Mode = mode,
             Outcome = outcome,
             Form = form,
             Stop = stop,
             ProcessOk = processOk,
-            Context = context,
+            Context = context ?? (mode == AttemptMode.Dictation ? LetterContext.WordInner : null),
             PhraseStart = phraseStart,
             Pair = pair,
             AllGraphemesCorrect = allGraphemes,
@@ -69,8 +72,10 @@ internal static class StatusTestSupport
         bool copy = true,
         int box = 1,
         int contexts = 0,
-        long? cutoff = null) =>
-        new(current, attempts, demo, copy, box, contexts, cutoff);
+        long? cutoff = null,
+        long? lastProcessed = null,
+        long? stableSince = null) =>
+        new(current, attempts, demo, copy, box, contexts, cutoff, lastProcessed, stableSince);
 
     /// <summary>Три верных по памяти в 3 днях, один — диктант; форма третьей настраивается.</summary>
     public static List<StatusAttempt> MasteredSet(double? formOfThird = 0.9) =>
@@ -78,16 +83,16 @@ internal static class StatusTestSupport
 
     /// <summary>«Освоена» + верный L0 через <paramref name="gapDays"/> дней после предыдущей попытки.</summary>
     public static List<StatusAttempt> StableSet(int gapDays) =>
-        [.. MasteredSet(), At(4, 2 + gapDays, SupportLevel.L0)];
+        [.. MasteredSet(), At(4, 2 + gapDays, SupportLevel.L0, interval: gapDays)];
 
-    /// <summary>Устойчивая история + спринты на L0 подряд (форма последнего и процесс настраиваются).</summary>
+    /// <summary>Вход в «устойчива» (id 4), затем спринты на L0 в разных занятиях (форма и процесс последнего настраиваются).</summary>
     public static List<StatusAttempt> AutomatedSet(int sprints, double formOfLast, bool processOkOfLast)
     {
-        var set = MasteredSet();
+        var set = StableSet(8);
         for (int i = 0; i < sprints; i++)
         {
             bool last = i == sprints - 1;
-            set.Add(At(4 + i, 10 + i, SupportLevel.L0, AttemptMode.Sprint, form: last ? formOfLast : 0.9, processOk: last ? processOkOfLast : true));
+            set.Add(At(5 + i, 11 + i, SupportLevel.L0, AttemptMode.Sprint, form: last ? formOfLast : 0.9, processOk: last ? processOkOfLast : true));
         }
 
         return set;

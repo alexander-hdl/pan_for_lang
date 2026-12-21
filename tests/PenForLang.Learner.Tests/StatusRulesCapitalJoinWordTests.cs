@@ -15,8 +15,24 @@ public sealed class StatusRulesCapitalJoinWordTests
     private static StatusAttempt Phrase(long id, int day, double? form = 0.9, bool? processOk = true, AttemptOutcome outcome = AttemptOutcome.Correct) =>
         At(id, day, SupportLevel.L1, AttemptMode.Dictation, outcome, form, processOk: processOk, context: LetterContext.WordFirst, phraseStart: true);
 
-    /// <summary>Эталон «освоена»: 2 верных в изоляции в 2 днях + 2 в начале фразы, процесс верен везде, форма 0,9.</summary>
-    private static List<StatusAttempt> CapitalMastered() => [Iso(1, 0), Iso(2, 1), Phrase(3, 2), Phrase(4, 3)];
+    /// <summary>Ядро эталона: 2 верных в изоляции в 2 днях + 2 в начале фразы, процесс верен, форма 0,9 (оценённых попыток 4 — окну из 10 мало).</summary>
+    private static List<StatusAttempt> CapitalCore() => [Iso(1, 0), Iso(2, 1), Phrase(3, 2), Phrase(4, 3)];
+
+    /// <summary>Дополняет список копиями с верным процессом до окна в 10 оценённых попыток; Id продолжают нумерацию.</summary>
+    private static List<StatusAttempt> Pad(IEnumerable<StatusAttempt> core)
+    {
+        var list = core.ToList();
+        long id = list[^1].Id;
+        while (list.Count < 10)
+        {
+            list.Add(At(++id, 20 + (int)id, SupportLevel.L2, AttemptMode.Copy, AttemptOutcome.Slow, 0.9, processOk: true, context: LetterContext.Isolated));
+        }
+
+        return list;
+    }
+
+    /// <summary>Эталон «освоена»: ядро и копии до полного окна процесса.</summary>
+    private static List<StatusAttempt> CapitalMastered() => Pad(CapitalCore());
 
     [Fact]
     public void Capital_Mastered_Baseline_AndNoStableOrAutomated()
@@ -27,7 +43,7 @@ public sealed class StatusRulesCapitalJoinWordTests
         var many = CapitalMastered();
         for (int i = 0; i < 12; i++)
         {
-            many.Add(At(10 + i, 20 + i * 10, SupportLevel.L0, AttemptMode.Sprint, form: 0.95, processOk: true, context: LetterContext.Isolated));
+            many.Add(At(100 + i, 40 + i * 10, SupportLevel.L0, AttemptMode.Sprint, form: 0.95, processOk: true, context: LetterContext.Isolated));
         }
 
         Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateCapital(Capital(many)).Status);
@@ -46,7 +62,7 @@ public sealed class StatusRulesCapitalJoinWordTests
     [Fact]
     public void Capital_IsolatedCorrect_Boundary()
     {
-        var one = CapitalMastered().Where(a => a.Id != 2).ToList();   // убрана вторая верная в изоляции
+        var one = Pad(CapitalCore().Where(a => a.Id != 2));   // убрана вторая верная в изоляции
         Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(one)).Status);
     }
 
@@ -67,11 +83,17 @@ public sealed class StatusRulesCapitalJoinWordTests
     [Fact]
     public void Capital_PhraseStartUses_Boundary()
     {
-        var one = CapitalMastered().Where(a => a.Id != 4).ToList();
+        var one = Pad(CapitalCore().Where(a => a.Id != 4));
         Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(one)).Status);
         var wrongPhrase = CapitalMastered();
         wrongPhrase[3] = Phrase(4, 3, outcome: AttemptOutcome.Wrong);
         Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(wrongPhrase)).Status);
+        foreach (var mode in new[] { AttemptMode.Trace, AttemptMode.Diagnostic })
+        {
+            var excluded = CapitalMastered();
+            excluded[3] = excluded[3] with { Mode = mode };
+            Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(excluded)).Status);
+        }
     }
 
     [Theory]
@@ -106,12 +128,20 @@ public sealed class StatusRulesCapitalJoinWordTests
         Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(set)).Status);
     }
 
+    [Fact]
+    public void Capital_ProcessWindow_NotFull_CriterionNotMet()
+    {
+        Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(CapitalCore())).Status);   // оценённых 4 < 10
+        var unevaluated = CapitalMastered().Select(a => a.Mode == AttemptMode.Copy ? a with { ProcessOk = null } : a).ToList();
+        Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateCapital(Capital(unevaluated)).Status);   // неоценённые в окно не входят
+    }
+
     [Theory]
     [InlineData(2, MasteryStatus.Mastered)]   // 8 из 10 = 80% — ровно порог
     [InlineData(3, MasteryStatus.Familiar)]   // 7 из 10 = 70%
     public void Capital_ProcessShare_Boundary_InLast10(int processFailures, MasteryStatus expected)
     {
-        var set = CapitalMastered();                      // 4 попытки, процесс верен
+        var set = CapitalCore();                          // 4 попытки, процесс верен
         for (int i = 0; i < 6; i++)
         {
             bool fail = i < processFailures;
@@ -133,7 +163,7 @@ public sealed class StatusRulesCapitalJoinWordTests
 
         for (int i = 0; i < 4; i++)
         {
-            set.Add(CapitalMastered()[i] with { Id = 10 + i, Date = Date(5 + i), Session = 5 + i });
+            set.Add(CapitalCore()[i] with { Id = 10 + i, Date = Date(5 + i), Session = 5 + i });
         }
 
         for (int i = 0; i < 6; i++)
@@ -149,12 +179,12 @@ public sealed class StatusRulesCapitalJoinWordTests
     public void Capital_Demotion_MasteredToFamiliar_TwoStopsInRow()
     {
         var set = CapitalMastered();
-        set.Add(Iso(5, 6, processOk: true) with { Outcome = AttemptOutcome.Wrong, Stop = StopErrorKind.Other, Session = 9 });
-        set.Add(Iso(6, 6, processOk: true) with { Outcome = AttemptOutcome.Wrong, Stop = StopErrorKind.Other, Session = 9 });
+        set.Add(Iso(11, 6, processOk: true) with { Outcome = AttemptOutcome.Wrong, Stop = StopErrorKind.Other, Session = 9 });
+        set.Add(Iso(12, 6, processOk: true) with { Outcome = AttemptOutcome.Wrong, Stop = StopErrorKind.Other, Session = 9 });
         var d = Rules().EvaluateCapital(Capital(set, current: MasteryStatus.Mastered));
         Assert.Equal(MasteryStatus.Familiar, d.Status);
         Assert.Equal(StatusReason.DemotedStopErrorsInRow, d.Reason);
-        set.RemoveAt(5);
+        set.RemoveAt(set.Count - 1);
         Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateCapital(Capital(set, current: MasteryStatus.Mastered)).Status);   // одна ошибка — без понижения
     }
 
@@ -166,7 +196,7 @@ public sealed class StatusRulesCapitalJoinWordTests
         Assert.Equal(MasteryStatus.Familiar, Rules(With(StatusConfig.Keys.CapitalMinForm, "0.95")).EvaluateCapital(Capital(CapitalMastered())).Status);
         Assert.Equal(MasteryStatus.Familiar, Rules(With(StatusConfig.Keys.CapitalDistinctDays, "3")).EvaluateCapital(Capital(CapitalMastered())).Status);
         // доля процесса 0,9 при 8/10 — не хватает
-        var set = CapitalMastered();
+        var set = CapitalCore();
         for (int i = 0; i < 6; i++)
         {
             set.Add(At(10 + i, 5 + i, SupportLevel.L2, AttemptMode.Copy, AttemptOutcome.Slow, 0.9, processOk: i >= 2, context: LetterContext.Isolated));
@@ -175,7 +205,7 @@ public sealed class StatusRulesCapitalJoinWordTests
         Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateCapital(Capital(set)).Status);
         Assert.Equal(MasteryStatus.Familiar, Rules(With(StatusConfig.Keys.CapitalProcessShare, "0.9")).EvaluateCapital(Capital(set)).Status);
         // окно 4 — старые провалы не видны
-        Assert.Equal(MasteryStatus.Mastered, Rules(With("learner.status.capital.processWindow", "4")).EvaluateCapital(Capital(set.Take(4).ToList())).Status);
+        Assert.Equal(MasteryStatus.Mastered, Rules(With("learner.status.capital.processWindow", "4")).EvaluateCapital(Capital(CapitalCore())).Status);
     }
 
     // --- соединение ---
@@ -255,6 +285,13 @@ public sealed class StatusRulesCapitalJoinWordTests
 
     // --- слово ---
 
+    [Fact]
+    public void Join_Familiar_NeedsConfiguredCorrectFromMemory()
+    {
+        Assert.Equal(MasteryStatus.Learning, Rules(With(StatusConfig.Keys.FamiliarCorrect, "2")).EvaluateJoin(Join([At(1, 0, pair: "a-b")])).Status);
+        Assert.Equal(MasteryStatus.Familiar, Rules(With(StatusConfig.Keys.FamiliarCorrect, "2")).EvaluateJoin(Join([At(1, 0, pair: "a-b"), At(2, 0, pair: "a-c")])).Status);
+    }
+
     private static StatusAttempt Dictation(long id, int day, int lifts = 0, bool graphemes = true, StopErrorKind stop = StopErrorKind.None, AttemptMode mode = AttemptMode.Dictation) =>
         At(id, day, mode: mode, allGraphemes: graphemes, stop: stop, extraLifts: lifts, form: null);
 
@@ -288,6 +325,16 @@ public sealed class StatusRulesCapitalJoinWordTests
     public void Word_CorrectDictation_Definition(int lifts, bool graphemes, StopErrorKind stop, AttemptMode mode, MasteryStatus expected)
     {
         var second = Dictation(2, 1, lifts, graphemes, stop, mode);
+        Assert.Equal(expected, Rules().EvaluateWord(Word([Dictation(1, 0), second])).Status);
+    }
+
+    [Theory]
+    [InlineData(AttemptOutcome.Correct, MasteryStatus.Mastered)]
+    [InlineData(AttemptOutcome.Slow, MasteryStatus.Mastered)]     // верно, но медленно — диктант верный (В27)
+    [InlineData(AttemptOutcome.Wrong, MasteryStatus.Learning)]
+    public void Word_CorrectDictation_OutcomeNotWrong(AttemptOutcome outcome, MasteryStatus expected)
+    {
+        var second = Dictation(2, 1) with { Outcome = outcome };
         Assert.Equal(expected, Rules().EvaluateWord(Word([Dictation(1, 0), second])).Status);
     }
 

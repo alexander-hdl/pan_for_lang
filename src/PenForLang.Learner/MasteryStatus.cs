@@ -58,22 +58,31 @@ public enum StopErrorKind
 }
 
 /// <summary>
-/// Решение правила статусов.
+/// Решение правила статусов. Вызывающий сохраняет <see cref="HistoryCutoffId"/>, <see cref="LastProcessedAttemptId"/> и
+/// <see cref="StableSinceAttemptId"/> вместе со статусом (T1.35) и подаёт их на следующем вызове.
 /// </summary>
 /// <param name="Status">Новый статус.</param>
 /// <param name="Previous">Статус на входе.</param>
-/// <param name="Reason">Причина.</param>
+/// <param name="Reason">Причина последнего изменения за вызов; <see cref="StatusReason.Unchanged"/>, если статус не менялся.</param>
 /// <param name="HistoryCutoffId">
 /// Граница истории: попытки с <see cref="StatusAttempt.Id"/> не больше этого значения не участвуют в повышении
 /// (иначе только что понижённый элемент повысился бы обратно по той же истории). После понижения здесь —
-/// <see cref="StatusAttempt.Id"/> попытки, вызвавшей понижение; вызывающий хранит значение и подаёт его на следующем вызове.
+/// <see cref="StatusAttempt.Id"/> попытки, вызвавшей понижение.
 /// </param>
-public sealed record StatusDecision(MasteryStatus Status, MasteryStatus Previous, StatusReason Reason, long? HistoryCutoffId)
+/// <param name="LastProcessedAttemptId">Идентификатор последней обработанной попытки: следующий вызов обрабатывает только попытки с большим <see cref="StatusAttempt.Id"/>.</param>
+/// <param name="StableSinceAttemptId">Идентификатор попытки, на которой буква стала «устойчива»; сбрасывается при понижении ниже «устойчива». Только у буквы и диграфа.</param>
+public sealed record StatusDecision(
+    MasteryStatus Status,
+    MasteryStatus Previous,
+    StatusReason Reason,
+    long? HistoryCutoffId,
+    long? LastProcessedAttemptId,
+    long? StableSinceAttemptId = null)
 {
-    /// <summary>Статус понижен.</summary>
+    /// <summary>Статус ниже входного.</summary>
     public bool Demoted => Status < Previous;
 
-    /// <summary>Статус повышен.</summary>
+    /// <summary>Статус выше входного.</summary>
     public bool Promoted => Status > Previous;
 }
 

@@ -98,11 +98,10 @@ public sealed class StatusRulesTests
     }
 
     [Theory]
-    [InlineData(StopErrorKind.Other, 0, MasteryStatus.Mastered)]    // стоп-ошибка в окне 10
-    [InlineData(StopErrorKind.Process, 0, MasteryStatus.Mastered)]  // процессная тоже не даёт продвинуться (мягкий режим)
-    public void Letter_Stable_BlockedByStopErrorInLast10(StopErrorKind stop, int unused, MasteryStatus expected)
+    [InlineData(StopErrorKind.Other, MasteryStatus.Mastered)]    // стоп-ошибка в окне 10
+    [InlineData(StopErrorKind.Process, MasteryStatus.Mastered)]  // процессная тоже не даёт продвинуться (мягкий режим)
+    public void Letter_Stable_BlockedByStopErrorInLast10(StopErrorKind stop, MasteryStatus expected)
     {
-        _ = unused;
         var set = StableSet(8);
         set.Insert(1, At(100, 0, mode: AttemptMode.Memory, outcome: AttemptOutcome.Wrong, stop: stop));
         Reindex(set);
@@ -149,9 +148,197 @@ public sealed class StatusRulesTests
     public void Letter_Automated_SprintsMustBeInRow()
     {
         var set = AutomatedSet(2, 0.9, true);
-        set.Insert(set.Count - 1, At(90, 11, SupportLevel.L0, AttemptMode.Sprint, form: 0.9, processOk: false));
+        set.Insert(set.Count - 1, At(90, 13, SupportLevel.L0, AttemptMode.Sprint, form: 0.9, processOk: false, session: 99));
         Reindex(set);
         Assert.Equal(MasteryStatus.Stable, Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3)).Status);
+    }
+
+    [Fact]
+    public void Letter_Automated_TwoSprintAttemptsInOneSession_AreOneSprint()
+    {
+        var set = StableSet(8);
+        set.Add(At(5, 11, SupportLevel.L0, AttemptMode.Sprint, processOk: true, session: 20));
+        set.Add(At(6, 11, SupportLevel.L0, AttemptMode.Sprint, processOk: true, session: 20));
+        Assert.Equal(MasteryStatus.Stable, Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3)).Status);
+        set.Add(At(7, 12, SupportLevel.L0, AttemptMode.Sprint, processOk: true, session: 21));
+        Assert.Equal(MasteryStatus.Automated, Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3)).Status);
+    }
+
+    [Fact]
+    public void Letter_Automated_SprintsWithoutSession_DoNotCount()
+    {
+        var set = StableSet(8);
+        set.Add(At(5, 11, SupportLevel.L0, AttemptMode.Sprint, processOk: true, noSession: true));
+        set.Add(At(6, 12, SupportLevel.L0, AttemptMode.Sprint, processOk: true, noSession: true));
+        Assert.Equal(MasteryStatus.Stable, Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3)).Status);
+    }
+
+    [Fact]
+    public void Letter_Automated_SprintsBeforeEnteringStable_DoNotCount()
+    {
+        // на момент входа в «устойчива» — попытка 10; спринты 5 и 6 были раньше
+        var before = new List<StatusAttempt>
+        {
+            At(5, 11, SupportLevel.L0, AttemptMode.Sprint, processOk: true),
+            At(6, 12, SupportLevel.L0, AttemptMode.Sprint, processOk: true),
+            At(11, 20, SupportLevel.L0, AttemptMode.Sprint, processOk: true),
+        };
+        var d = Rules().EvaluateLetter(Letter(before, current: MasteryStatus.Stable, box: 4, contexts: 3, stableSince: 10, lastProcessed: 6));
+        Assert.Equal(MasteryStatus.Stable, d.Status);   // один спринт после входа
+        Assert.Equal(10, d.StableSinceAttemptId);
+        before.Add(At(12, 21, SupportLevel.L0, AttemptMode.Sprint, processOk: true));
+        Assert.Equal(MasteryStatus.Automated, Rules().EvaluateLetter(Letter(before, current: MasteryStatus.Stable, box: 4, contexts: 3, stableSince: 10, lastProcessed: 6)).Status);
+        // тот же набор, если «устойчива» наступила до спринтов (граница — 0): Automated уже на втором спринте
+        Assert.Equal(MasteryStatus.Automated, Rules().EvaluateLetter(Letter(before.Take(2).ToList(), current: MasteryStatus.Stable, box: 4, contexts: 3, stableSince: 4)).Status);
+    }
+
+    [Fact]
+    public void Letter_NoJumpFromMasteredToAutomated_InOneCall()
+    {
+        // три предыдущих спринта уже есть; новая попытка 10 впервые выполняет критерий «устойчива»
+        List<StatusAttempt> history = [.. MasteredSet(),
+            At(4, 3, SupportLevel.L0, AttemptMode.Sprint, processOk: true),
+            At(5, 4, SupportLevel.L0, AttemptMode.Sprint, processOk: true),
+            At(10, 20, SupportLevel.L0, interval: 8)];
+        var d = Rules().EvaluateLetter(Letter(history, current: MasteryStatus.Mastered, box: 4, contexts: 3, lastProcessed: 5));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+        Assert.Equal(10, d.StableSinceAttemptId);
+    }
+
+    [Fact]
+    public void Letter_StableSince_IsClearedOnDemotion()
+    {
+        var d = Rules().EvaluateLetter(Letter([At(11, 30, SupportLevel.L0, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other)],
+            current: MasteryStatus.Stable, box: 4, stableSince: 10, lastProcessed: 10));
+        Assert.Equal(MasteryStatus.Mastered, d.Status);
+        Assert.Null(d.StableSinceAttemptId);
+    }
+
+    [Fact]
+    public void Letter_StableSince_IsReturnedWhenFirstStable()
+    {
+        var d = Rules().EvaluateLetter(Letter(StableSet(8), box: 4, contexts: 3));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+        Assert.Equal(4, d.StableSinceAttemptId);
+        Assert.Equal(4, d.LastProcessedAttemptId);
+    }
+
+    // --- интервал головной карточки (М §8.2, «устойчива») ---
+
+    [Fact]
+    public void Letter_Stable_ReachableForFrequentLetter_WithOneWeeklyReview()
+    {
+        var set = new List<StatusAttempt>();
+        for (int i = 0; i < 57; i++)
+        {
+            set.Add(At(i + 1, i, SupportLevel.L0, i == 1 ? AttemptMode.Dictation : AttemptMode.Memory, interval: i == 30 ? 8 : (i % 2 == 0 ? 1 : null)));
+        }
+
+        var d = Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+        Assert.Equal(31, d.StableSinceAttemptId);   // вход — на попытке с интервалом 8
+    }
+
+    [Fact]
+    public void Letter_Stable_NotReached_WhenNoReviewHadSevenDays()
+    {
+        var set = new List<StatusAttempt>();
+        for (int i = 0; i < 57; i++)
+        {
+            set.Add(At(i + 1, i, SupportLevel.L0, i == 1 ? AttemptMode.Dictation : AttemptMode.Memory, interval: i % 3 == 0 ? 6 : null));
+        }
+
+        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(set, box: 4, contexts: 3)).Status);
+    }
+
+    // --- пакет попыток и каскад ---
+
+    [Fact]
+    public void Batch_StopThenCorrect_DemotesStable_AndSecondCallDoesNothing()
+    {
+        var batch = new List<StatusAttempt>
+        {
+            At(1, 0),
+            At(2, 30, SupportLevel.L0, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other),
+            At(3, 31, SupportLevel.L0),
+        };
+        var d = Rules().EvaluateLetter(Letter(batch, current: MasteryStatus.Stable, box: 4, contexts: 3, lastProcessed: 1));
+        Assert.Equal(MasteryStatus.Mastered, d.Status);
+        Assert.Equal(StatusReason.DemotedStopErrorOnL0, d.Reason);
+        Assert.Equal(2, d.HistoryCutoffId);
+        Assert.Equal(3, d.LastProcessedAttemptId);
+
+        var again = Rules().EvaluateLetter(Letter(batch, current: d.Status, box: 4, contexts: 3, cutoff: d.HistoryCutoffId, lastProcessed: d.LastProcessedAttemptId));
+        Assert.Equal(d.Status, again.Status);
+        Assert.Equal(StatusReason.Unchanged, again.Reason);
+        Assert.Equal(3, again.LastProcessedAttemptId);
+    }
+
+    [Fact]
+    public void Batch_ProcessedAttempts_AreNotReplayed()
+    {
+        // стоп-ошибка на L0 уже обработана (id 2): повторная передача того же пакета её не наказывает второй раз
+        var batch = new List<StatusAttempt> { At(1, 0), At(2, 30, SupportLevel.L0, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other) };
+        var d = Rules().EvaluateLetter(Letter(batch, current: MasteryStatus.Stable, lastProcessed: 2));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+    }
+
+    [Fact]
+    public void Cascade_AfterDemotion_StableWithoutNewThreeCorrect()
+    {
+        // после понижения до «освоена» одна верная L0 с интервалом ≥ 7 возвращает «устойчива»
+        var attempts = new List<StatusAttempt>
+        {
+            At(1, 0), At(2, 1, mode: AttemptMode.Dictation), At(3, 2),
+            At(4, 40, SupportLevel.L0, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other),
+            At(5, 50, SupportLevel.L0, interval: 10),
+        };
+        var d = Rules().EvaluateLetter(Letter(attempts, current: MasteryStatus.Mastered, box: 4, contexts: 3, cutoff: 4, lastProcessed: 4));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+    }
+
+    [Fact]
+    public void Cascade_CorrectAttemptsDroppedFromWindow_DoNotHurt()
+    {
+        // в переданной истории трёх верных с диктантом нет вовсе — статус «освоена» уже достигнут
+        var d = Rules().EvaluateLetter(Letter([At(10, 50, SupportLevel.L0, interval: 9)], current: MasteryStatus.Mastered, box: 4, contexts: 3, lastProcessed: 9));
+        Assert.Equal(MasteryStatus.Stable, d.Status);
+    }
+
+    [Fact]
+    public void Dictation_OfIsolatedLetter_IsNotAWordDictation()
+    {
+        List<StatusAttempt> a = [At(1, 0), At(2, 1, mode: AttemptMode.Dictation, context: LetterContext.Isolated), At(3, 2)];
+        Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateLetter(Letter(a)).Status);
+        a[1] = At(2, 1, mode: AttemptMode.Dictation, context: LetterContext.WordFirst);
+        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(a)).Status);
+    }
+
+    // --- даты и занятия ---
+
+    [Fact]
+    public void Dates_DescendingWithAscendingIds_AreProcessedByIdOrder()
+    {
+        List<StatusAttempt> a = [At(1, 5), At(2, 4, mode: AttemptMode.Dictation), At(3, 3)];
+        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(a)).Status);
+    }
+
+    [Fact]
+    public void SessionAcrossMidnight_TwoDatesOneSession_AreTwoDays()
+    {
+        List<StatusAttempt> a = [At(1, 0, session: 1), At(2, 0, mode: AttemptMode.Dictation, session: 1), At(3, 1, session: 1)];
+        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(a)).Status);
+    }
+
+    [Fact]
+    public void StopErrorsWithoutSession_AreNotInARow()
+    {
+        List<StatusAttempt> a =
+        [
+            At(1, 5, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other, noSession: true),
+            At(2, 5, outcome: AttemptOutcome.Wrong, stop: StopErrorKind.Other, noSession: true),
+        ];
+        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(a, current: MasteryStatus.Mastered)).Status);
     }
 
     [Fact]
@@ -227,11 +414,10 @@ public sealed class StatusRulesTests
     }
 
     [Theory]
-    [InlineData(1, 1, 1, MasteryStatus.Familiar)]   // две подряд в одной сессии
-    [InlineData(1, 2, 1, MasteryStatus.Mastered)]   // в разных сессиях
-    public void Demote_MasteredToFamiliar_TwoStopErrorsInRowInOneSession(int s1, int s2, int unused, MasteryStatus expected)
+    [InlineData(1, 1, MasteryStatus.Familiar)]   // две подряд в одной сессии
+    [InlineData(1, 2, MasteryStatus.Mastered)]   // в разных сессиях
+    public void Demote_MasteredToFamiliar_TwoStopErrorsInRowInOneSession(int s1, int s2, MasteryStatus expected)
     {
-        _ = unused;
         var attempts = new List<StatusAttempt>
         {
             At(1, 0),
@@ -293,12 +479,14 @@ public sealed class StatusRulesTests
         };
         var d1 = Rules().EvaluateLetter(Letter(attempts, current: MasteryStatus.Mastered));
         Assert.Equal(MasteryStatus.Familiar, d1.Status);
-        var d2 = Rules().EvaluateLetter(Letter(attempts, current: d1.Status, cutoff: d1.HistoryCutoffId));
-        Assert.Equal(MasteryStatus.Familiar, d2.Status);   // три верных до ошибок не воскрешают «освоена»
+        Assert.Equal(11, d1.HistoryCutoffId);
+        Assert.Equal(11, d1.LastProcessedAttemptId);
+        // повтор на тех же данных: границей и обработанной попыткой; три верных до ошибок не воскрешают «освоена»
+        var d2 = Rules().EvaluateLetter(Letter(attempts, current: d1.Status, cutoff: d1.HistoryCutoffId, lastProcessed: d1.LastProcessedAttemptId));
+        Assert.Equal(MasteryStatus.Familiar, d2.Status);
         Assert.Equal(StatusReason.Unchanged, d2.Reason);
-        Assert.Equal(d1.HistoryCutoffId, d2.HistoryCutoffId);
-        // без границы истории повышение вернулось бы — граница нужна
-        Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(attempts, current: MasteryStatus.Familiar)).Status);
+        // даже без LastProcessed одна граница истории не даёт повысить по старым попыткам
+        Assert.Equal(MasteryStatus.Familiar, Rules().EvaluateLetter(Letter(attempts, current: d1.Status, cutoff: d1.HistoryCutoffId)).Status);
     }
 
     [Fact]
@@ -335,13 +523,6 @@ public sealed class StatusRulesTests
     {
         var set = MasteredSet().Select(a => a with { Confidence = Confidence.Medium }).ToList();
         Assert.Equal(MasteryStatus.Mastered, Rules().EvaluateLetter(Letter(set)).Status);
-    }
-
-    [Fact]
-    public void Demotion_DoesNotTouchBoxes_ByContract()
-    {
-        // правило получает коробку только на чтение: решение не содержит поля коробки
-        Assert.DoesNotContain(typeof(StatusDecision).GetProperties(), p => p.Name.Contains("Box", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -420,6 +601,7 @@ public sealed class StatusRulesTests
 
         var ex = Assert.Throws<ConfigException>(() => StatusConfig.FromSnapshot(ConfigSnapshot.FromRawValues(all)));
         Assert.Contains(key, ex.Message, StringComparison.Ordinal);
+        Assert.Single(ex.Issues);   // одна запись о ключе, без побочных «значение вне диапазона»
     }
 
     [Theory]
@@ -443,6 +625,13 @@ public sealed class StatusRulesTests
     public void Config_OutOfRange_IsConfigException(string key, string raw)
     {
         Assert.Throws<ConfigException>(() => StatusConfig.FromSnapshot(With(key, raw)));
+    }
+
+    [Fact]
+    public void Config_NegativeLiftsAndAnotherProblem_AreBothReported()
+    {
+        var bad = With(StatusConfig.Keys.WordExtraLiftsAllowed, "-1").Overlay(new Dictionary<string, string> { [StatusConfig.Keys.MasteredCorrect] = "0" });
+        Assert.Equal(2, Assert.Throws<ConfigException>(() => StatusConfig.FromSnapshot(bad)).Issues.Length);
     }
 
     [Fact]

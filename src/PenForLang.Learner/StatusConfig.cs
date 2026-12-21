@@ -189,8 +189,9 @@ public sealed record StatusConfig
 
         int Count(string key)
         {
+            int before = issues.Count;
             int v = Read(issues, key, () => snapshot.GetInt(key));
-            if (v < 1)
+            if (issues.Count == before && v < 1)
             {
                 issues.Add($"{key}: must be at least 1");
             }
@@ -200,13 +201,21 @@ public sealed record StatusConfig
 
         double Fraction(string key)
         {
+            int before = issues.Count;
             double v = Read(issues, key, () => snapshot.GetDouble(key));
-            if (!(v > 0 && v <= 1))
+            if (issues.Count == before && !(v > 0 && v <= 1))
             {
                 issues.Add($"{key}: must be in (0, 1]");
             }
 
             return v;
+        }
+
+        int liftsBefore = issues.Count;
+        int lifts = Read(issues, Keys.WordExtraLiftsAllowed, () => snapshot.GetInt(Keys.WordExtraLiftsAllowed));
+        if (issues.Count == liftsBefore && lifts < 0)
+        {
+            issues.Add($"{Keys.WordExtraLiftsAllowed}: must not be negative");
         }
 
         var cfg = new StatusConfig
@@ -235,16 +244,11 @@ public sealed record StatusConfig
             Jf9DistinctPairs = Count(Keys.Jf9DistinctPairs),
             WordCorrectDictations = Count(Keys.WordCorrectDictations),
             WordDistinctDays = Count(Keys.WordDistinctDays),
-            WordExtraLiftsAllowed = Read(issues, Keys.WordExtraLiftsAllowed, () => snapshot.GetInt(Keys.WordExtraLiftsAllowed)),
+            WordExtraLiftsAllowed = lifts,
             WordMeaningBox = Count(Keys.WordMeaningBox),
             DemoteStopErrorsInRow = Count(Keys.DemoteStopErrorsInRow),
             ProcessErrorsHard = Read(issues, ConfigKeys.ProcessErrorsHard, () => snapshot.GetBool(ConfigKeys.ProcessErrorsHard)),
         };
-
-        if (cfg.WordExtraLiftsAllowed < 0 && issues.Count == 0)
-        {
-            issues.Add($"{Keys.WordExtraLiftsAllowed}: must not be negative");
-        }
 
         if (issues.Count > 0)
         {
