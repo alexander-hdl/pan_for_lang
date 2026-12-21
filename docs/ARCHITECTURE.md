@@ -1,6 +1,6 @@
 # Архитектура pan_for_lang
 
-*Версия 1.3.0, 2026-12-21. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2», относительно v1.2.3 (методика v1.3, трек словаря) — в разделе «Изменения v1.3» в конце.*
+*Версия 1.3.1, 2026-12-21. Статус: проект на утверждение. Изменения относительно v1.0 — в разделе «Изменения v1.1», относительно v1.1 — в разделе «Изменения v1.2», относительно v1.2.3 (методика v1.3, трек словаря) — в разделе «Изменения v1.3» (с уточнением v1.3.1) в конце.*
 
 **Входы:**
 - [METHODOLOGY.md](METHODOLOGY.md) **v1.3** — функциональные требования. Ссылки вида «М §8.5», «М FR-1», «М D26».
@@ -1013,11 +1013,15 @@ CREATE TABLE recordings (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REF
   file_path TEXT NOT NULL, created_at TEXT NOT NULL);                       -- полные penlog в recordings/
 ```
 
+**Виды карточек `card_kind` (13 значений).** В коде — одно перечисление `CardKind` (`Learner`) с признаком `IsHead`; строка в БД (`attempts.card_kind`, `card_state.card_kind`) и в JSON — та же, именно эти значения.
+- **Головные (6, `IsHead = true`; есть строка в `card_state`):** `write:sound>cursive`, `write:capital`, `write:join`, `write:sound>digraph`, `write:word`, `recall:meaning>word`.
+- **Пассивные (7, `IsHead = false`; расписания нет, только строки `attempts`):** `write:print>cursive`, `write:name>cursive`, `read:cursive`, `read:grapheme>sound`, `read:word`, `write:phrase`, `listen:word>picture`.
+
 **Трек словаря (v1.3): новых таблиц и колонок нет, версия схемы не меняется** (ADR-027).
 - `card_state`: вторая строка слова с `card_kind = recall:meaning>word` (PK уже включает `card_kind`). `box` 0–8; 7 и 8 (60 и 120 дней) — только у неё (М §8.3, D56).
 - `word_pool` относится только к карточке `write:word`; у карточки значения он NULL. Расписание карточки значения действует всегда, в том числе когда слово в пуле (до коробки 8), и в лимит 20 не входит (М §14.4, уточнение к D31). Слово уходит из активных, когда **обе** карточки в коробке ≥ 3.
 - E39 пишет одну строку `attempts` с `card_kind = recall:meaning>word`: исход — по значению, оси выбора и исполнения — как у диктанта. Если написание оценено, добавляется вторая строка `card_kind = write:word`, `implicit = 1` — тем же механизмом неявного зачисления, что у диктанта (§4.3, колонка `implicit`); правила «только готовые карточки, раз в день» прежние.
-- «Не помню» — одна строка `outcome = wrong` с `card_kind = recall:meaning>word`, без оценки написания и без неявной строки; в `completion` пишется новое значение `giveUp` (проектное решение; прежние значения определяются `CompletionKind`, §5.3).
+- «Не помню» — одна строка `outcome = wrong` с `card_kind = recall:meaning>word`, без оценки написания и без неявной строки; в `completion` пишется новое значение `give-up` (проектное решение). Значения `attempts.completion` — это `InkCompletion` (§3.7: `pause`, `done-button`, `timer`, `asked-confirmed`, `cancelled`, `give-up` — те же строки, что в логе пера §3.4), а не `CompletionKind` (вид политики завершения, §5.3). `InkCompletion.GiveUp` — единственный источник признака «Не помню»: сценарий узнаёт о нём из результата `CaptureInkAsync` (`InkAttempt.Completion`).
 - Интересы ребёнка для генератора фраз (М §14.5 п.6) — ключ `interest_themes` в существующей `profile_settings`.
 - Тип орфографической ошибки в БД не хранится: §6.4.14.
 
@@ -1242,7 +1246,7 @@ public sealed record InkStroke(int Index, ImmutableArray<PenSample> Samples);
 public sealed record GuideFrame(double OriginXPx, double BaselineYPx, double XHeightPx,
     double PxPerMm, double LineSpacing, double? SlantDeg, StyleId Style);
 public sealed record InkEvent(long TimeUs, string Name, IReadOnlyDictionary<string, string>? Data = null);
-public enum InkCompletion { Pause, DoneButton, Timer, AskedConfirmed, Cancelled }
+public enum InkCompletion { Pause, DoneButton, Timer, AskedConfirmed, Cancelled, GiveUp }   // GiveUp — «Не помню» (E39, v1.3); в хранилище give-up
 
 public sealed record InkAttempt(ImmutableArray<InkStroke> Strokes, GuideFrame Guides, PenDeviceInfo Device,
     long? StimulusEndUs, InkCompletion Completion, int Restarts, ImmutableArray<InkEvent> Events);
@@ -1352,6 +1356,18 @@ sequenceDiagram
   - `FeedbackPlanner` не выдаёт негативных подсказок;
   - факты пишутся с `Confidence`. `Learner` по ним не повышает статус, а оси с низкой уверенностью получают `na`.
 - Исключение в оценщике → лог, попытка `na`, ребёнок видит «спасибо, дальше».
+
+**Поля `AttemptFacts`** (один факт на элемент попытки; `AttemptFactsBuilder`, `Learner`):
+- элемент (`ItemId`, формат §3.5), вид карточки (`CardKind`), код упражнения, уровень опоры;
+- контекст буквы и соседние буквы (`LetterContext`);
+- исход и оси: выбор и исполнение; `implicit`, `measurementOnly`, `processOk`;
+- латентность, длительность, `hintUsed`, `gaveUp`;
+- локальная дата попытки `LocalDate` (нужна правилу «одно продвижение в день» и интервалам Leitner);
+- уверенность оценки `Confidence`;
+- выбранный вариант `ChosenOption` в заданиях с выбором (для `confusions_json`);
+- условия эксперимента.
+
+Растущие DTO (`AttemptFacts`, `AttemptRecord`, `AttemptContext`, `ExerciseContext`, `TaskSpec`) — записи с `required init`-свойствами, а не позиционные: новое поле не ломает существующие вызовы. Позиционные записи §5.3 — схема состава, не окончательная форма.
 
 ### 4.2. Запуск занятия
 
@@ -1593,10 +1609,10 @@ stateDiagram-v2
 | `ShowModel` | цель, позиция (`aboveLine` — над строкой, М §4.1; `underPen` — обводка; `flash` — показ и скрытие), длительность, вид | `GuidesLayer` + статический рендер |
 | `ShowPrinted` | буква, графема, слово, фраза или список в печатном стиле; виден ли во время письма; необязательно — только первые n букв (E39, ступень 2; часть стимула, `hint_used` не ставит, v1.3) | `StyledTextBlock` |
 | `ShowText` | мини-текст E36 (3–5 предложений), печатный стиль, разбивка на строки (A02) | `StyledTextBlock` (многострочный) |
-| `PlayAudio` | ключ или ключи, политика голоса `rotate` (по seed, по умолчанию) или `fixed` (один диктор, E37; v1.3, D54), кнопка «ещё раз» | `IAudioService` |
-| `ShowImage` | картинка; когда показать: `asPrompt` (стимул или вопрос, E37–E39; v1.3) или `afterAnswer` (E14); необязательная подпись — перевод | `Image` |
+| `PlayAudio` | ключи `AudioKey` (тип в `Core`) **без суффикса голоса** (`word/cat`); политика голоса `rotate` (по seed, по умолчанию) или `fixed` (один диктор, E37; v1.3, D54) выбирает голос в `AudioCatalog`; кнопка «ещё раз» | `IAudioService` |
+| `ShowImage` | ссылка на слово `ItemRef` (вид `Word`); момент показа: `asPrompt` (стимул или вопрос, E37–E39; v1.3) или `afterAnswer` (E14); флаг `ShowTranslation` — подпись-перевод. Файл из `images` и текст перевода хост берёт из пакета, пользовательского текста в контракте нет | `Image` |
 | `ShowContrast` | перечёркнутая русская буква (глиф `ru-propis`) + латинская + звук | `GlyphAnimator` × 2 |
-| `ReplayInk` | попытка ребёнка **из текущей сессии**, замедление, рядом анимация эталона, подсветка расхождений; без согласия — только чернила этой сессии | `InkReplayView`, `OverlayCompareView` |
+| `ReplayInk` | источник `ReplaySource` (`LastAttempts` — последние `Count` попыток, E05, E06; `CurrentSessionItem`; `CollectionThumbnail` — миниатюра коллекции, E19) и число попыток `Count`; попытка ребёнка **из текущей сессии**, замедление, рядом анимация эталона, подсветка расхождений; без согласия — только чернила этой сессии | `InkReplayView`, `OverlayCompareView` |
 | `ShowIllustration` | заготовленная иллюстрация ошибки на эталоне (типичная печатная траектория и т. п.) | `GlyphAnimator` |
 
 **Опоры** (`ScaffoldSpec`):
@@ -1619,8 +1635,13 @@ stateDiagram-v2
 | `SelectBest` (N последних попыток этой сессии, теги критериев) | `SelfAssessResponse` |
 | `SelfMark` (список слов листа; ребёнок отмечает совпавшие с образцом — E34) | `SelfMarkResponse` |
 | `ParentConfirm` (пункты «показал», PIN или без) | `ConfirmResponse` |
-| `PaperEntry` (чек-лист, числа, вариант теста читателя) | `PaperResponse` |
-| `None` («Дальше», «Покажи ещё раз») | — |
+| `PaperEntry` (чек-лист, числа, вариант теста читателя) | `PaperResponse` (идёт через `PaperService`, не через `IExerciseHost`; см. ниже) |
+| `None` («Дальше», «Покажи ещё раз»): хост получает его как `WaitContinueAsync(ContinueSpec)` | — |
+
+**Семантика хоста.**
+- `PresentAsync` **заменяет всю область стимула**. Одновременный показ нескольких стимулов — составной `StimulusSet` (нужен E01, E17, E37, E39, E40, E41).
+- Бумажные задания (E27, E34, E35) идут через `Application.PaperService` (§4.5), а не через `IExerciseHost`: `PaperEntry` в хосте нет, а `CaptureSelfMarkAsync` отвечает за самоотметку на экране.
+- Ключи аудио в стимуле — без суффикса голоса (`word/cat`). В манифесте клипов (§3.3) и в `audio` слова суффикс остаётся (`word/cat#v1`): `AudioCatalog` по политике (`rotate | fixed`) выбирает среди клипов слова.
 
 **Политики обратной связи:**
 - `ByStatus` (М §7.2);
@@ -1644,7 +1665,8 @@ public sealed record TaskSpec(TaskId Id, string ExerciseCode, ItemRef Target, Su
     FeedbackPolicyKind FeedbackPolicy, bool InstantCues, bool MeasurementOnly, Handedness Handedness,
     ExperimentConditions Experiments, ulong Seed, TaskOrigin Origin);
 
-public sealed record ItemRef(ItemKind Kind, string Value, StyleId? Style);   // Letter | Capital | Pair | Word | Phrase | Text | Sequence | Grapheme | VowelSet
+public sealed record ItemRef(ItemKind Kind, string Value, StyleId? Style);   // Letter | Capital | Pair | Word | Phrase | Text | Sequence | Grapheme | VowelSet | Sound (E40) | None (без цели: E28, бумажные)
+// ItemRef.ToItemId() даёт ItemId в формате §3.5 (word/cat, letter/zaner-bloser/a)
 
 public interface IExerciseScenario
 {
@@ -1669,14 +1691,16 @@ public interface IExerciseHost
     Task<SelfAssessResponse> CaptureSelfAssessAsync(SelfAssessSpec spec, CancellationToken ct);
     Task<SelfMarkResponse> CaptureSelfMarkAsync(SelfMarkSpec spec, CancellationToken ct);
     Task<ConfirmResponse> CaptureConfirmAsync(ConfirmSpec spec, CancellationToken ct);
+    Task WaitContinueAsync(ContinueSpec spec, CancellationToken ct);       // ответ None: кнопка «Дальше»
     Task ShowFeedbackAsync(FeedbackPlan plan, EvaluationDetail? detail, CancellationToken ct);
     Task ShowLiveCueAsync(LiveCue cue, CancellationToken ct);
     bool ShowAgainRequested { get; }
 }
 
+/// Вид политики завершения: Letter | Word | Phrase | Sequence (фраза и спринт: E21, E22, E24, E25).
 /// Политика завершения (М FR-4): чистая функция, тестируется на логах с длинными паузами.
 public sealed record CompletionPolicy(CompletionKind Kind, TimeSpan TEnd, double MinProgress, bool RequireRightOfEnd,
-    TimeSpan AskAfter, double AskIfProgressBelow, bool DoneButton, bool RestartButton, TimeSpan? Timer, bool AllowGiveUp = false)   // AllowGiveUp — «Не помню» (E39, v1.3)
+    TimeSpan AskAfter, double AskIfProgressBelow, bool DoneButton, bool RestartButton, TimeSpan? Timer, bool AllowGiveUp = false)   // AllowGiveUp — кнопка «Не помню» (E39, v1.3); нажатие даёт InkCompletion.GiveUp в результате CaptureInkAsync
 {
     public static CompletionPolicy ForWord(PauseStats stats, CompletionConfig cfg);   // T_end = clamp(max(min, k·медиана), ≤ max)
     public static CompletionPolicy ForLetter(PauseStats stats, CompletionConfig cfg);
@@ -1684,7 +1708,7 @@ public sealed record CompletionPolicy(CompletionKind Kind, TimeSpan TEnd, double
 }
 
 public sealed record AttemptRecord(TaskId Task, int AttemptNo, string ExerciseCode, ItemRef Target, SupportLevel Level,
-    DateTimeOffset StartedAt, EvaluationSummary? Summary, ResponseSummary? Response, IReadOnlyList<AttemptFacts> Facts,
+    DateTimeOffset StartedAt, EvaluationSummary? Summary, ResponseSummary? Response, IReadOnlyList<AttemptFacts> Facts,   // ResponseSummary определяется в T0.9b
     FeedbackPlan? Feedback, bool HintUsed, bool ShowAgainUsed, int Restarts, InkCompletion? Completion);
 
 public sealed record ExerciseResult(TaskId Task, IReadOnlyList<AttemptRecord> Attempts, ExerciseEndReason End,
@@ -2667,7 +2691,7 @@ flowchart LR
 
    PR с такой меткой не сливается без отметки человека (A18).
 3. **Входы и зависимости указаны явно.** Задача, которой нужны данные методиста, работает на фикстуре `tests/fixtures/pack-mini` (3 блока, 30 слов). Задача, которая наполняет пакет реальными данными, — отдельная.
-4. **Контракты меняет только оркестратор.** До контрактов v1 (T0.9) интерфейсы живут в модулях; после — изменения через PR оркестратора и ADR. `EvaluationSummary` замораживается после S2 (T0.8). Педагогические контракты — после вертикали v0.
+4. **Контракты меняет только оркестратор.** До контрактов v1 (T0.9) интерфейсы живут в модулях; после — изменения через PR оркестратора и ADR. `EvaluationSummary` замораживается после S2 (T0.8). Педагогические контракты — после вертикали v0; до T0.9b они **черновик v1 («v1-draft»)** и замораживаются вместе с T0.9b, когда появляется `Evaluation.Abstractions`.
 5. **Числа — только в `content/config`** со ссылкой на М § или с пометкой «инженерное стартовое значение».
 6. **Golden-снимки оценщика принимает только оркестратор или человек** по отчёту `pfl golden diff`.
 7. В описании PR перечисляются закрытые пункты [не проверено] этого документа.
@@ -2742,8 +2766,8 @@ flowchart LR
 | T0.6 | Записи S2 | `tests/corpus/adults` | ≥ 300 верных слов + ≥ 150 с намеренными ошибками по протоколу; `pfl validate-corpus` проходит | T0.2, T0.4c, V0.9 | `needs-human` + `needs-hardware` |
 | T0.7 | Разметка S2 | `tests/corpus/labels` | вся разметка валидна; согласие двух разметчиков по границам на 10% выборки (отчёт) | T0.6 | `needs-human` |
 | T0.8 | Прогон S2 и решение | `docs/spikes/S2-report.md`, ADR-005/007 | отчёт `s2-report` по протоколу; ADR обновлены; исход GO / PARTIAL / NO-GO | T0.4c, T0.5, T0.7 | `needs-human` (оркестратор) |
-| T0.9a | Контракты v1: педагогическая сторона | новые проекты `Curriculum`, `Learner`, `Lesson`, `Reporting`, `Application`, `Infrastructure` (заготовки) | `AttemptContext`, `AttemptFacts`, `TaskSpec`, `IExerciseHost`, `IExerciseScenario`, `FeedbackPlan`, порты `Application`, `IContentSource`, `IWordAnalyzer`; XML-документация; round-trip DTO; граф зависимостей §2.3 в архитектурном тесте | V0.11 | ∥ S2; `needs-human` (оркестратор утверждает) |
-| T0.9b | Контракты v1: фасад оценщика | `Evaluation.Abstractions` (выделение из `Evaluation`) | `EvaluationSummary`, `EvaluationRequest`, `HypothesisRuleSet`, `IEvaluatorFactory`; архитектурный тест «потребители не ссылаются на `EvaluationDetail`» | T0.8 | `needs-human` (оркестратор) |
+| T0.9a | Контракты v1: педагогическая сторона | новые проекты `Curriculum`, `Learner`, `Lesson`, `Reporting`, `Application`, `Infrastructure` (заготовки) | `AttemptContext`, `AttemptFacts`, `TaskSpec`, `IExerciseHost`, `IExerciseScenario`, `FeedbackPlan`, порты `Application`, `IContentSource`, `IWordAnalyzer`; XML-документация; round-trip DTO; граф зависимостей §2.3 в архитектурном тесте. Статус — **«v1-draft»**: заморозка вместе с T0.9b. **Исключены:** порты хранения `I*Repository` (перенесены в T1.35); `IEvaluationGateway`, `ConfigSnapshot`, параметр `EvaluationDetail` в `ShowFeedbackAsync` и сведение перечислений `LetterContext`/`AttemptMode` с оценщиком (перенесены в T0.9b). По решению заказчика выполнена раньше V0.11 | V0.11 (по решению заказчика — раньше) | ∥ S2; `needs-human` (оркестратор утверждает) |
+| T0.9b | Контракты v1: фасад оценщика | `Evaluation.Abstractions` (выделение из `Evaluation`) | `EvaluationSummary`, `EvaluationRequest`, `HypothesisRuleSet`, `IEvaluatorFactory`; архитектурный тест «потребители не ссылаются на `EvaluationDetail`»; из T0.9a: `IEvaluationGateway`, `ConfigSnapshot`, параметр `EvaluationDetail` в `ShowFeedbackAsync`, сведение `LetterContext`/`AttemptMode` с оценщиком; заморозка контрактов T0.9a (снятие «v1-draft») | T0.8 | `needs-human` (оркестратор) |
 
 ### 12.4. M1 — ядро домена
 
@@ -2792,7 +2816,7 @@ flowchart LR
 | **Симуляция** | | | | | |
 | T1.34 | Виртуальные ученики и `pfl simulate` (быстрый режим) + проверки в CI | Testing, Tools.Cli | 6 профилей × 16 недель; `simulation-expectations.json` §10.6 зелёный на `pack-mini`, затем на реальном пакете | T1.32, T1.23 | `needs-human` (методист смотрит отчёт) |
 | **Хранение и прикладной слой** | | | | | |
-| T1.35 | Схема, миграции, резервные копии | Infrastructure | миграции с нуля; снимок схемы; копия перед миграцией | T0.9a | — |
+| T1.35 | Схема, миграции, резервные копии; порты хранения `I*Repository` (из T0.9a) | Infrastructure | миграции с нуля; снимок схемы; копия перед миграцией; порты `I*Repository` с XML-документацией | T0.9a | — |
 | T1.36 | Репозитории: профили, настройки, согласия, сессии, задания, попытки и находки, состояния, паузы, вехи | Infrastructure | тесты на временной SQLite; один пишущий поток | T1.35 | — |
 | T1.37 | Репозитории: бумага, спринты, алерты, достижения, коллекция с миниатюрами, диагностика, записи; отзыв согласия; удаление профиля | Infrastructure | **без согласия `ink_blobs` и `recordings/` пусты** (тест); каскады | T1.35 | ∥ T1.36 |
 | T1.38 | `FileContentSource`, экспорт и импорт ZIP, PIN | Infrastructure | импорт экспорта даёт ту же БД | T1.35 | ∥ |
@@ -3053,3 +3077,4 @@ flowchart LR
 | UI: «Не помню», «Как сказать?», выбор из картинок; дашборд и темы интересов; политика голосов; ключи строк | §7.8, §7.9, §8.1, §8.2 | М E39–E40, §14.5, D54 |
 | Тесты и симуляция с карточками значения | §10.5, §10.6 | М: перепрогнать нагрузку §8.3 |
 | Задачи T1.44–T1.48, T3.15–T3.17; T3.13 — сверка с М v1.3; риски K18–K20; вопросы В8–В11 | §12, §13 | трек словаря |
+| v1.3.1 — уточнение контрактов по ревью T0.9a: статус «v1-draft» до T0.9b, перенос портов хранения в T1.35; 13 значений `card_kind`; `InkCompletion.GiveUp`; поля `AttemptFacts`; `WaitContinueAsync`, `StimulusSet`, `ReplaySource`, `ShowImage` по `ItemRef`, `AudioKey` без суффикса голоса; `ItemRef.Sound/None`, `ToItemId()`; виды `CompletionKind` | §3.5, §3.7, §4.1, §5.2, §5.3, §12.1, §12.3 | ревью T0.9a (PR №13) |
