@@ -119,6 +119,31 @@ public class ConfigTests
         Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("duplicate property name", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("word", "\"askAfterMs\": 6000", "\"askAfterMs\": 5000")]
+    [InlineData("letter", "\"requireRightOfEnd\": false, \"askAfterMs\": 6000", "\"requireRightOfEnd\": false, \"askAfterMs\": 1000")]
+    public void Ask_after_earlier_than_auto_completion_limit_is_caught(string kind, string from, string to)
+    {
+        InMemoryContentSource source = Replace(RealConfig(), "thresholds", from, to);
+
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains($"completion.{kind}.askAfterMs", StringComparison.Ordinal) && e.Contains("must not be less than tEndMaxMs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Removed_completion_key_is_unknown_and_lapse_box_is_present()
+    {
+        InMemoryContentSource source = Inject(RealConfig(), "thresholds", "\"completion\": { \"word\": { \"askIfProgressBelow\": 0.9 } }");
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("askIfProgressBelow", StringComparison.Ordinal));
+
+        ConfigSnapshot s = ConfigLoader.Load(RealConfig());
+        Assert.Equal(1, s.GetInt("learner.leitner.lapseBox.default"));
+        Assert.Equal(4, s.GetInt("learner.leitner.lapseBox.fromBoxAtLeast"));
+        Assert.Equal(2, s.GetInt("learner.leitner.lapseBox.toBox"));
+        Assert.False(s.GetBool("thresholds.completion.letter.requireRightOfEnd"));
+        Assert.Equal(6000, s.GetInt("thresholds.completion.letter.askAfterMs"));
+        Assert.True(s.Contains("learner.leitner.meaningLapseBox.toBox"));
+    }
+
     [Fact]
     public void Key_with_a_dot_in_its_name_is_caught()
     {

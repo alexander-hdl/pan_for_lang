@@ -51,7 +51,8 @@ public static class ConfigCommands
         report = report with { Issues = report.Issues.AddRange(extra) };
         foreach ((string file, int count) in report.KeyCounts)
         {
-            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {file + ".json",-22} {count,4} keys"));
+            string hash = report.Snapshot is { } snap && count > 0 ? "  " + snap.HashOf(file) : string.Empty;
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {file + ".json",-22} {count,4} keys{hash}"));
         }
 
         foreach (ConfigIssue issue in report.Issues.OrderByDescending(i => i.Severity))

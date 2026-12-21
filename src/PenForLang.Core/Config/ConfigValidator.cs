@@ -98,6 +98,7 @@ public static class ConfigValidator
         }
 
         CheckExperiments(merged, issues);
+        CheckConsistency(merged, issues);
 
         ImmutableSortedDictionary<string, int> counts = leavesByFile.ToImmutableSortedDictionary(kv => kv.Key, kv => kv.Value.Count, StringComparer.Ordinal);
         foreach ((string file, int count) in counts)
@@ -262,6 +263,23 @@ public static class ConfigValidator
                 issues.Add(owner.PendingInV0
                     ? new(ConfigIssueSeverity.Info, owner.File, owner.Path, "owner key is not defined yet (the consumer task adds it)")
                     : new(ConfigIssueSeverity.Error, owner.File, owner.Path, "owner key is missing"));
+            }
+        }
+    }
+
+    /// <summary>Согласованность чисел: «Дописал?» (<c>askAfterMs</c>) не раньше предела автозавершения (<c>tEndMaxMs</c>) у каждого вида.</summary>
+    private static void CheckConsistency(Dictionary<string, string> merged, List<ConfigIssue> issues)
+    {
+        foreach (string kind in new[] { "word", "letter" })
+        {
+            string ask = $"thresholds.completion.{kind}.askAfterMs";
+            string max = $"thresholds.completion.{kind}.tEndMaxMs";
+            if (merged.TryGetValue(ask, out string? askRaw) && merged.TryGetValue(max, out string? maxRaw)
+                && double.TryParse(askRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double askValue)
+                && double.TryParse(maxRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double maxValue)
+                && askValue < maxValue)
+            {
+                issues.Add(new(ConfigIssueSeverity.Error, "thresholds", $"completion.{kind}.askAfterMs", $"askAfterMs ({askRaw}) must not be less than tEndMaxMs ({maxRaw})"));
             }
         }
     }

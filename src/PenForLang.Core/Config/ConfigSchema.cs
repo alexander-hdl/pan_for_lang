@@ -30,11 +30,12 @@ public static class ConfigSchema
         thresholds completion.word.minProgress num
         thresholds completion.word.requireRightOfEnd bool
         thresholds completion.word.askAfterMs int
-        thresholds completion.word.askIfProgressBelow num
         thresholds completion.letter.tEndMinMs int
         thresholds completion.letter.tEndMedianFactor num
         thresholds completion.letter.tEndMaxMs int
         thresholds completion.letter.minProgress num
+        thresholds completion.letter.requireRightOfEnd bool
+        thresholds completion.letter.askAfterMs int
         thresholds completion.pauseStatsMinSamples int
         thresholds ovalClosedGap num
         thresholds support.downAfterCorrectInRow int
@@ -117,6 +118,9 @@ public static class ConfigSchema
         learner leitner.intervalsDays.6 int
         learner leitner.meaningExtraIntervalsDays.7 int
         learner leitner.meaningExtraIntervalsDays.8 int
+        learner leitner.lapseBox.default int
+        learner leitner.lapseBox.fromBoxAtLeast int
+        learner leitner.lapseBox.toBox int
         learner leitner.meaningLapseBox.default int
         learner leitner.meaningLapseBox.fromBoxAtLeast int
         learner leitner.meaningLapseBox.toBox int

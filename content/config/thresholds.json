@@ -9,8 +9,9 @@
   "pauseInsideWordMs": 250,                         // Э
   "completion": {   // М FR-4 (A22)
     "word":   { "tEndMinMs": 2500, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.90, "requireRightOfEnd": true,
-                "askAfterMs": 6000, "askIfProgressBelow": 0.90 },
-    "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95 },
+                "askAfterMs": 6000 },   // «Дописал?» — когда пауза дольше askAfterMs и автозавершение невозможно (T1.25)
+    "letter": { "tEndMinMs": 1200, "tEndMedianFactor": 3.0, "tEndMaxMs": 6000, "minProgress": 0.95,
+                "requireRightOfEnd": false, "askAfterMs": 6000 },   // requireRightOfEnd, askAfterMs: Э — инженерное стартовое значение; askAfterMs как у слова
     "pauseStatsMinSamples": 10
   },
   "ovalClosedGap": 0.10,   // М §8.5

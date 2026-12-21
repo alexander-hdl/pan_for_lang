@@ -25,6 +25,7 @@
     "box1": "nextSession",
     "intervalsDays": { "2": 2, "3": 4, "4": 8, "5": 16, "6": 30 },   // 6 — «30 дней и более» (М §8.3)
     "meaningExtraIntervalsDays": { "7": 60, "8": 120 },
+    "lapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 },   // М §8.3: wrong → коробка 1, из коробок 4–6 — в коробку 2
     "meaningLapseBox": { "default": 1, "fromBoxAtLeast": 4, "toBox": 2 }   // М §14.4
   },
   "vocab": {   // М §14; всё — «Э», если не оговорено
