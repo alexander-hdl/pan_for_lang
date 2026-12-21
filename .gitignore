@@ -33,3 +33,7 @@ coverage/
 
 ## Agent worktrees
 .claude/worktrees/
+
+## Папка приёма картинок и звука: содержимое в git не идёт, кроме описания
+content/inbox/*
+!content/inbox/README.md
