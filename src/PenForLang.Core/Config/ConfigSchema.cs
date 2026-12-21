@@ -177,6 +177,14 @@ public static class ConfigSchema
         course finalCheck.minWeeksAfterLastCapitalIntroduced int
         course finalCheck.notBeforeNominalWeek int
         course finalCheck.retestAfterDays ints
+        scheduler plan.maxTasks int
+        scheduler plan.newLetterSteps strs
+        scheduler plan.endReturnLetter str
+        scheduler plan.maxDictations int
+        scheduler plan.maxReadTasks int
+        scheduler plan.minWordsForRead int
+        scheduler plan.maxPhrases int
+        scheduler plan.maxRequeuesPerItem int
         scheduler taskDurationsSec.E37 int
         scheduler taskDurationsSec.E38 int
         scheduler taskDurationsSec.E39 int
