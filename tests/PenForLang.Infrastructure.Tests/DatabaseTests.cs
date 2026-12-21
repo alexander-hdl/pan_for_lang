@@ -3,6 +3,7 @@ using PenForLang.Application.Storage;
 using PenForLang.Core;
 using PenForLang.Core.Config;
 using PenForLang.Infrastructure.Storage;
+using PenForLang.Learner;
 using PenForLang.Testing;
 
 namespace PenForLang.Infrastructure.Tests;

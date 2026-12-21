@@ -34,8 +34,7 @@ public static class ExerciseCards
     /// </summary>
     public static bool ExecutionOnly(string exerciseCode)
     {
-        ArgumentNullException.ThrowIfNull(exerciseCode);
-        return exerciseCode is "E02" or "E03" or "E37";
+        return ExerciseCodes.IsCopyOnly(exerciseCode);   // единственное место списка — Learner.ExerciseCodes
     }
 
     /// <summary>Режим оценки письма упражнения.</summary>

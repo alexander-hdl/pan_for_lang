@@ -6,41 +6,32 @@ using PenForLang.Learner;
 namespace PenForLang.Application.Knowledge;
 
 /// <summary>
-/// Обновление модели знаний по фактам попыток: журнал → Leitner → статус → опора. Чистая логика: ни времени, ни ввода-вывода;
-/// состояние читается и пишется через <see cref="IKnowledgeState"/>, время приходит параметром.
+/// Обновление модели знаний по фактам попыток: журнал → Leitner → статус → опора. Связка доменных правил (<see cref="KnowledgeRules"/>)
+/// с состоянием <see cref="IKnowledgeState"/>: ни времени, ни ввода-вывода; время приходит параметром.
 /// </summary>
 /// <remarks>
 /// Правила: пробная попытка (<see cref="AttemptFacts.MeasurementOnly"/>) только пишется в журнал; пассивные карточки (не головные)
-/// только пишутся; статус считается для <c>letter/</c> (правила буквы) и <c>word/</c> (правила слова); для <c>capital/</c>,
-/// <c>digraph/</c>, <c>join/</c> пока ведётся только карточка; опора — только у букв. Низкую уверенность и неявное зачисление
-/// учитывают сами <see cref="Leitner"/>, <see cref="StatusRules"/> и <see cref="SupportRules"/>.
+/// только пишутся; какие правила статуса действуют для какого вида элемента — решает <see cref="KnowledgeRules"/>.
+/// Здесь остаётся только порядок обращений к хранилищу: строка элемента раньше карточки (внешний ключ), история — после записи попытки.
 /// </remarks>
 public sealed class KnowledgeUpdater
 {
-    private const string LetterPrefix = "letter/";
-    private const string WordPrefix = "word/";
-
-    private readonly Leitner _leitner;
-    private readonly StatusRules _status;
-    private readonly SupportRules _support;
+    private readonly KnowledgeRules _rules;
 
     /// <summary>Создаёт обновитель из готовых правил.</summary>
     public KnowledgeUpdater(Leitner leitner, StatusRules status, SupportRules support)
+        : this(new KnowledgeRules(leitner, status, support))
     {
-        _leitner = leitner ?? throw new ArgumentNullException(nameof(leitner));
-        _status = status ?? throw new ArgumentNullException(nameof(status));
-        _support = support ?? throw new ArgumentNullException(nameof(support));
+    }
+
+    /// <summary>Создаёт обновитель из доменных правил.</summary>
+    public KnowledgeUpdater(KnowledgeRules rules)
+    {
+        _rules = rules ?? throw new ArgumentNullException(nameof(rules));
     }
 
     /// <summary>Собирает правила из конфигурации (<c>content/config</c>).</summary>
-    public static KnowledgeUpdater FromSnapshot(ConfigSnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        return new KnowledgeUpdater(
-            new Leitner(LeitnerConfig.FromSnapshot(snapshot), OutcomeClassifier.FromSnapshot(snapshot)),
-            new StatusRules(StatusConfig.FromSnapshot(snapshot)),
-            new SupportRules(SupportConfig.FromSnapshot(snapshot)));
-    }
+    public static KnowledgeUpdater FromSnapshot(ConfigSnapshot snapshot) => new(KnowledgeRules.FromSnapshot(snapshot));
 
     /// <summary>Применяет факты попытки по порядку и возвращает изменения.</summary>
     /// <param name="state">Состояние знаний (профиль и занятие уже выбраны).</param>
@@ -59,7 +50,7 @@ public sealed class KnowledgeUpdater
         for (int i = 0; i < facts.Count; i++)
         {
             AttemptFacts fact = facts[i];
-            AttemptStatusExtras extra = i < extras.Count && extras[i] is { } given ? given : DefaultExtras(fact);
+            AttemptStatusExtras extra = i < extras.Count && extras[i] is { } given ? given : KnowledgeRules.DefaultExtras(fact);
             FactUpdate update = ApplyOne(state, fact, extra, now, steps);
             if (update.Support is { CountsAsStepDown: true })
             {
@@ -72,74 +63,28 @@ public sealed class KnowledgeUpdater
         return new KnowledgeUpdate(updates, steps);
     }
 
-    private static AttemptStatusExtras DefaultExtras(AttemptFacts fact) => new()
-    {
-        Mode = fact.ExerciseCode is "E02" or "E03" or "E37" ? AttemptMode.Copy : AttemptMode.Memory,
-    };
-
     private FactUpdate ApplyOne(IKnowledgeState state, AttemptFacts fact, AttemptStatusExtras extra, DateTimeOffset now, int stepsDown)
     {
         long attemptId = state.AddAttempt(new StoredAttemptRecord(fact, extra));
-        if (fact.MeasurementOnly || !fact.Card.IsHead())
+        if (!KnowledgeRules.Affects(fact))
         {
             return new FactUpdate(fact, attemptId, null, null, state.Card(fact.Item, fact.Card), null, null, null);
         }
 
         ItemProgress? before = state.Item(fact.Item);
-        ItemProgress progress = before ?? ItemProgress.New(fact.Item, SupportLevel.L4);
-        progress = progress with
-        {
-            DemoShown = progress.DemoShown || fact.ExerciseCode == "E01",
-            CopyDone = progress.CopyDone || (fact.ExerciseCode is "E02" or "E03" or "E37" && fact.Outcome != AttemptOutcome.Wrong),
-        };
+        ItemProgress progress = KnowledgeRules.Begin(before, fact);
 
         // Строка item_state должна быть до карточки (внешний ключ), поэтому элемент сохраняем первым.
         state.Put(progress);
         CardState? cardBefore = state.Card(fact.Item, fact.Card);
-        CardState card = cardBefore ?? CardState.New(fact.Item, fact.Card, fact.LocalDate);
-        CardTransition transition = _leitner.Apply(card, fact);
+        CardTransition transition = _rules.ApplyCard(cardBefore, fact);
         state.Put(transition.State);
 
         IReadOnlyList<StatusAttempt> history = [.. state.History(fact.Item).Select(a => a.ToStatusAttempt())];
-        string id = fact.Item.Value;
-        SupportDecision? support = null;
-        ItemProgress after = progress with { FirstEncounterOn = progress.FirstEncounterOn ?? fact.LocalDate, LastSeen = fact.LocalDate };
+        ItemRulesResult result = _rules.Update(
+            progress, fact, extra, transition.State, history, () => state.Card(fact.Item, CardKind.RecallMeaningWord)?.Box, now, stepsDown);
 
-        if (id.StartsWith(LetterPrefix, StringComparison.Ordinal) && fact.Card == CardKind.WriteSoundCursive)
-        {
-            int contexts = history.Select(a => a.Context).Where(c => c is not null).Distinct().Count();
-            StatusDecision decision = _status.EvaluateLetter(new LetterStatusInput(
-                progress.Status, history, progress.DemoShown, progress.CopyDone, transition.State.Box, contexts, true,
-                progress.HistoryCutoffId, progress.LastProcessedAttemptId, progress.StableSinceAttemptId));
-            string statusKey = decision.Status < MasteryStatus.Learning ? "learning" : decision.Status.ToString().ToLowerInvariant();
-            support = _support.Decide(
-                progress.Support,
-                new SupportAttempt(
-                    fact.Level, fact.ProcessOk, extra.Form, extra.CrossAlphabetSubstitution, false, fact.Implicit,
-                    fact.Confidence == Confidence.Low, fact.HintUsed, fact.GaveUp),
-                statusKey, adaptive: true, stepsDown);
-            after = after with
-            {
-                Status = decision.Status,
-                Support = support.Value.State,
-                StatusChangedAt = decision.Status != progress.Status ? now : progress.StatusChangedAt,
-                HistoryCutoffId = decision.HistoryCutoffId,
-                LastProcessedAttemptId = decision.LastProcessedAttemptId,
-                StableSinceAttemptId = decision.StableSinceAttemptId,
-            };
-        }
-        else if (id.StartsWith(WordPrefix, StringComparison.Ordinal))
-        {
-            int? meaningBox = state.Card(fact.Item, CardKind.RecallMeaningWord)?.Box;
-            WordStatusDecision decision = _status.EvaluateWord(new WordStatusInput(progress.Status, history, true, meaningBox));
-            after = after with
-            {
-                Status = decision.Status,
-                StatusChangedAt = decision.Status != progress.Status ? now : progress.StatusChangedAt,
-            };
-        }
-
-        state.Put(after);
-        return new FactUpdate(fact, attemptId, before, after, cardBefore, transition.State, transition.Requeue, support);
+        state.Put(result.After);
+        return new FactUpdate(fact, attemptId, before, result.After, cardBefore, transition.State, transition.Requeue, result.Support);
     }
 }

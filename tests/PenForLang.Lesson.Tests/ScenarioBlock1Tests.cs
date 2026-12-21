@@ -520,6 +520,18 @@ public class ScenarioBlock1Tests
     public void Execution_only_flag_is_set_for_trace_copy_and_first_encounter(string code, bool expected) =>
         Assert.Equal(expected, ExerciseCards.ExecutionOnly(code));
 
+    [Fact]
+    public void Execution_only_agrees_with_the_single_source_in_Learner_for_every_known_code()
+    {
+        for (int n = 1; n <= 41; n++)
+        {
+            string code = $"E{n:00}";
+            Assert.Equal(PenForLang.Learner.ExerciseCodes.IsCopyOnly(code), ExerciseCards.ExecutionOnly(code));
+        }
+
+        Assert.All(PenForLang.Learner.ExerciseCodes.CopyOnly, c => Assert.True(ExerciseCards.ExecutionOnly(c)));
+    }
+
     [Theory]
     [InlineData("E02", AttemptEvaluationMode.Trace)]
     [InlineData("E03", AttemptEvaluationMode.Copy)]
