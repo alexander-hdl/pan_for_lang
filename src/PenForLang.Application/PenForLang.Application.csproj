@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Прикладные сценарии и порты: аудио, PDF, диспетчер UI (T0.9a).</Description>
+    <Description>Прикладные сценарии и порты: аудио, PDF, диспетчер UI, хранение прогресса и обновление знаний.</Description>
   </PropertyGroup>
 
   <ItemGroup>
