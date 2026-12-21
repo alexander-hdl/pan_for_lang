@@ -46,6 +46,11 @@ public sealed record PackLoadOptions
     /// <summary>Путь манифеста аудио относительно корня контента.</summary>
     public string AudioManifestPath { get; init; } = "audio/manifest.json";
 
+    /// <summary>
+    /// Сверять ли файлы клипов с манифестом аудио (наличие и <c>sha256</c>). Выключено по умолчанию: фикстуры тестов описывают клипы-заглушки без файлов.
+    /// </summary>
+    public bool VerifyAudioFiles { get; init; }
+
     /// <summary>Путь каталога кодов упражнений относительно корня контента (§5.5: <c>content/exercises/catalog.json</c>).</summary>
     public string ExerciseCatalogPath { get; init; } = "exercises/catalog.json";
 

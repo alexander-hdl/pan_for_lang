@@ -20,6 +20,7 @@ public static class PflApp
         root.Subcommands.Add(PreviewCommands.CreatePreviewCommand());
         root.Subcommands.Add(EvalCommands.CreateEvalCommand());
         root.Subcommands.Add(ConfigCommands.CreateValidateConfigCommand());
+        root.Subcommands.Add(Assets.AssetsCommands.CreateAssetsCommand());
         return root;
     }
 

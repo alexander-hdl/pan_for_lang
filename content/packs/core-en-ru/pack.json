@@ -1,0 +1,40 @@
+{
+  "schema": "pfl.pack/1",
+  "id": "core-en-ru",
+  "version": "1.3.0",
+  "level": 1,
+  "targetLanguage": "en",
+  "supportLanguages": [
+    "ru"
+  ],
+  "accent": "en-GB",
+  "audioAccents": [
+    "en-GB"
+  ],
+  "audioCompleteness": "partial",
+  "styles": {
+    "teach": "zaner-bloser",
+    "print": "zaner-bloser-print",
+    "confusers": [
+      "ru-propis"
+    ]
+  },
+  "complexityClasses": [
+    "VC",
+    "CVC",
+    "VCC",
+    "CVCC",
+    "CCVC",
+    "CCVCC",
+    "VCCC"
+  ],
+  "requires": [],
+  "files": [
+    "blocks.json",
+    "words/*.json",
+    "phrases.json",
+    "traps.json",
+    "sound-cards.json",
+    "media.json"
+  ]
+}

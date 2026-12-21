@@ -1,0 +1,21 @@
+{
+  "schema": "pfl.config.assets/1",
+  "version": "1.0.0",
+  // Пороги импорта картинок и звука из content/inbox (`pfl assets import`), релиз 0.0.1. В ARCHITECTURE.md §3.6 для них записи нет:
+  // значения заданы заданием R3 (число картинок на слово — по ARCHITECTURE.md §3.3.1: 0–3).
+  "images": {
+    "extensions": ["png", "jpg", "jpeg"],
+    "minSidePx": 512,        // сторона квадрата не меньше (меньше — ошибка)
+    "warnSidePx": 1024,      // больше — предупреждение (импорт картинку не уменьшает)
+    "maxPerWord": 3
+  },
+  "audio": {
+    "extensions": ["wav", "mp3", "ogg"],
+    "voicesMax": 3,          // голоса v1…vN
+    "minDurationMs": 150,    // короче — предупреждение (только для wav: длительность читается из заголовка)
+    "maxDurationMs": { "word": 3000, "sound": 3000, "phrase": 8000 }
+  },
+  "minimum": {
+    "wordVoice": "v1"        // минимум релиза 0.0.1: у каждого слова этот голос, у каждого изобразимого слова — картинка
+  }
+}

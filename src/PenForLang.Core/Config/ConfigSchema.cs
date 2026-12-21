@@ -185,6 +185,17 @@ public static class ConfigSchema
         scheduler blockReplacements.block3.e38.replacesPartOf str
         scheduler blockReplacements.block4.e39.replaces str
         scheduler blockReplacements.block4.e39.maxWordsKey str
+        assets images.extensions strs
+        assets images.minSidePx int
+        assets images.warnSidePx int
+        assets images.maxPerWord int
+        assets audio.extensions strs
+        assets audio.voicesMax int
+        assets audio.minDurationMs int
+        assets audio.maxDurationMs.word int
+        assets audio.maxDurationMs.sound int
+        assets audio.maxDurationMs.phrase int
+        assets minimum.wordVoice str
         errors codes objs
         experiments conditions objs
         experiments assignments objs
@@ -196,7 +207,7 @@ public static class ConfigSchema
     public static IReadOnlyList<string> Files { get; } =
     [
         "thresholds", "learner", "course", "scheduler", "scoring", "errors", "feedback", "guides",
-        "alerts", "recommendations", "achievements", "storage", "experiments", "lesson",
+        "alerts", "recommendations", "achievements", "storage", "assets", "experiments", "lesson",
     ];
 
     /// <summary>Файлы кода V0, формат которых проверяют собственные загрузчики (схема ключей здесь не ведётся).</summary>
