@@ -23,8 +23,9 @@ public enum FindingAxis
 /// </summary>
 /// <param name="Code">Код ошибки (<c>L1</c>, <c>P2</c>, <c>J1</c>…; <c>ErrorCode</c> оценщика, <c>Learner</c> на него не ссылается).</param>
 /// <param name="Axis">Ось (поле <c>axis</c> каталога).</param>
-/// <param name="IsStop">Стоп-ошибка в данном режиме и контексте.</param>
-public readonly record struct ErrorFinding(string Code, FindingAxis Axis, bool IsStop);
+/// <param name="IsStop">Стоп-ошибка в данном режиме и контексте. Лишний штрих (P4, открытый вопрос В22) передаётся как <c>IsStop = false</c>.</param>
+/// <param name="IsProcess">Процессная ошибка (флаг <c>process</c> каталога): участвует в <see cref="AttemptFacts.ProcessOk"/>.</param>
+public readonly record struct ErrorFinding(string Code, FindingAxis Axis, bool IsStop, bool IsProcess = false);
 
 /// <summary>Порог формы, по которому оценивается элемент (<c>thresholds.formForCorrect</c>, М §8.5): зависит от статуса элемента (T1.20) и вида попытки.</summary>
 public enum FormBand
@@ -50,7 +51,7 @@ public enum FormBand
 
 /// <summary>
 /// Результат оценки одного элемента попытки: слова (цель), буквы на позиции, соединения или диграфа. <b>Временная запись до T0.9b.</b>
-/// Вид карточки берётся из префикса <see cref="Item"/> (<c>letter/</c>, <c>capital/</c>, <c>join/</c>, <c>digraph/</c>, <c>word/</c>; формат §3.5).
+/// Карточка составляющей берётся из префикса <see cref="Item"/> (<c>letter/</c>, <c>capital/</c>, <c>join/</c>, <c>digraph/</c>, <c>word/</c>; формат §3.5).
 /// </summary>
 public sealed record ElementEvaluation
 {
@@ -59,6 +60,9 @@ public sealed record ElementEvaluation
 
     /// <summary>Ошибки элемента (у слова — все стоп-ошибки слова целиком).</summary>
     public ImmutableArray<ErrorFinding> Findings { get; init; } = [];
+
+    /// <summary>Процесс письма оценивался для этого элемента; иначе <see cref="AttemptFacts.ProcessOk"/> остаётся <c>null</c> (соединения, диграфы, слово целиком, неуверенная сегментация).</summary>
+    public bool ProcessAssessed { get; init; }
 
     /// <summary>Балл формы <c>form</c> 0..1 (М §9.1); <c>null</c> — не оценивался.</summary>
     public double? Form { get; init; }
@@ -90,6 +94,12 @@ public sealed record AttemptEvaluationInput
 
     /// <summary>Уверенность оценки; <see cref="Confidence.Low"/> — оси «не применимо», статус не меняется (§4.1).</summary>
     public Confidence Confidence { get; init; } = Confidence.High;
+
+    /// <summary>
+    /// Вид явной карточки задания: называет вызывающий (сценарий знает, какую карточку упражнение зачитывает). Бывает и не головной
+    /// (E09, E38); сборщик её не подменяет. <see cref="CardKind.RecallMeaningWord"/> до T1.44 поддержан только для «Не помню».
+    /// </summary>
+    public required CardKind Card { get; init; }
 
     /// <summary>Результат по цели задания — по ней строится факт явной карточки.</summary>
     public required ElementEvaluation Target { get; init; }

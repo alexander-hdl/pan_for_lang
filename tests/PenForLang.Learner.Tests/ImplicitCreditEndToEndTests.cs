@@ -13,7 +13,7 @@ public class ImplicitCreditEndToEndTests
     private static readonly ItemId LetterC = new("letter/zaner-bloser/c");
     private static readonly ItemId LetterA = new("letter/zaner-bloser/a");
     private static readonly ErrorFinding L1Stop = new("L1", FindingAxis.Selection, true);
-    private static readonly ErrorFinding P1Stop = new("P1", FindingAxis.Execution, true);
+    private static readonly ErrorFinding P1Stop = new("P1", FindingAxis.Execution, true, true);
 
     private static readonly ConfigSnapshotHolder Cfg = new();
 
@@ -41,6 +41,7 @@ public class ImplicitCreditEndToEndTests
     private static AttemptEvaluationInput Cat(ErrorFinding[]? aFindings = null, bool onPaper = false, DateOnly? date = null) => new()
     {
         LocalDate = date ?? Today,
+        Card = CardKind.WriteWord,
         Target = new ElementEvaluation { Item = CatWord },
         Components =
         [
@@ -107,19 +108,79 @@ public class ImplicitCreditEndToEndTests
     }
 
     [Fact]
-    public void Copy_AdvancesOnExecution_EvenWithASelectionError_ButDictationDemotes()
+    public void Copy_MissingLetter_L3_NeitherAdvancesNorDemotes_OtherLettersAdvance()
     {
-        var copyFacts = Cfg.Builder.Build(Dictation("E15", AttemptMode.Copy), Cat([L1Stop]));
-        var copied = Apply(LetterCard(LetterA, 3, Today), copyFacts[2]);
-        Assert.Equal(4, copied.State.Box);   // ось выбора при копировании не зачисляется
+        // E15: «cat» с пропущенной a. L3 — стоп и при копировании (errors.json), но ось выбора не зачисляется.
+        var l3 = new ErrorFinding("L3", FindingAxis.Selection, true);
+        var input = Cat([l3]) with { Target = new ElementEvaluation { Item = CatWord, Findings = [l3] } };
+        var facts = Cfg.Builder.Build(Dictation("E15", AttemptMode.Copy), input);
 
-        var dictFacts = Cfg.Builder.Build(Dictation(), Cat([L1Stop]));
-        var dictated = Apply(LetterCard(LetterA, 3, Today), dictFacts[2]);
-        Assert.Equal(1, dictated.State.Box);
+        var word = new CardState(CatWord, CardKind.WriteWord, 3, Today, false, 0, null, null);
+        var wordT = Apply(word, facts[0]);
+        Assert.Equal(3, wordT.State.Box);   // «оставить»: срок пересчитывается (В20), но коробка и продвижение не меняются
+        Assert.Null(wordT.State.LastAdvancedOn);
+        Assert.Equal(DecisionReason.Slow, wordT.Verdict.Reason);
+
+        var a = LetterCard(LetterA, 3, Today);
+        var aT = Apply(a, facts[2]);
+        Assert.Equal(3, aT.State.Box);
+        Assert.Equal(0, aT.State.Lapses);
+        Assert.Null(aT.State.LastAdvancedOn);
+        Assert.Equal(4, Apply(LetterCard(LetterC, 3, Today), facts[1]).State.Box);
     }
 
     [Fact]
-    public void Paper_DoesNotChangeBoxes_OnScreenDoesNot_Differ_Only_ByTheFlag()
+    public void Dictation_SelectionError_DemotesWhereCopyDoesNot()
+    {
+        var dictated = Apply(LetterCard(LetterA, 3, Today), Cfg.Builder.Build(Dictation(), Cat([L1Stop]))[2]);
+        Assert.Equal(1, dictated.State.Box);
+    }
+
+    private static readonly ItemId HelloWord = new("word/hello");
+    private static readonly ItemId LetterL = new("letter/zaner-bloser/l");
+    private static readonly ItemId JoinJf2 = new("join/zaner-bloser/JF2");
+
+    private static ElementEvaluation Occurrence(ItemId item, params ErrorFinding[] findings) => new() { Item = item, Findings = [.. findings] };
+
+    [Fact]
+    public void Hello_TwoLs_OneWrong_DemotesTheCard_InBothOrders()
+    {
+        var ok = Occurrence(LetterL);
+        var bad = Occurrence(LetterL, L1Stop);
+        foreach (var order in new[] { new[] { ok, bad }, new[] { bad, ok } })
+        {
+            var input = new AttemptEvaluationInput
+            {
+                LocalDate = Today,
+                Card = CardKind.WriteWord,
+                Target = Occurrence(HelloWord),
+                Components = [Occurrence(new ItemId("letter/zaner-bloser/h")), Occurrence(new ItemId("letter/zaner-bloser/e")), .. order, Occurrence(new ItemId("letter/zaner-bloser/o"))],
+            };
+            var facts = Cfg.Builder.Build(new AttemptContext { ExerciseCode = "E16", Mode = AttemptMode.Dictation, Target = HelloWord, Level = SupportLevel.L1 }, input);
+            var l = Assert.Single(facts, f => f.Item == LetterL);
+            var t = Apply(LetterCard(LetterL, 3, Today), l);
+            Assert.Equal(1, t.State.Box);   // lapseBox.default
+            Assert.Equal(DecisionReason.SelectionFailed, t.Verdict.Reason);
+        }
+    }
+
+    [Fact]
+    public void RepeatedJoinFamily_OneBadInstance_DemotesTheJoinCard_InBothOrders()
+    {
+        var ok = Occurrence(JoinJf2);
+        var bad = Occurrence(JoinJf2, new ErrorFinding("F2", FindingAxis.Execution, true));
+        foreach (var order in new[] { new[] { ok, bad }, new[] { bad, ok } })
+        {
+            var input = Cat() with { Components = [.. order] };
+            var facts = Cfg.Builder.Build(Dictation(), input);
+            var join = Assert.Single(facts, f => f.Card == CardKind.WriteJoin);
+            var state = new CardState(JoinJf2.Equals(join.Item) ? join.Item : join.Item, CardKind.WriteJoin, 3, Today, false, 0, null, null);
+            Assert.Equal(1, Apply(state, join).State.Box);
+        }
+    }
+
+    [Fact]
+    public void Paper_DoesNotChangeBoxes_WhileTheSameAttemptOnScreenDoes()
     {
         var paper = Cfg.Builder.Build(Dictation("E34", AttemptMode.Copy), Cat(onPaper: true));
         foreach (var fact in paper)
@@ -138,7 +199,7 @@ public class ImplicitCreditEndToEndTests
     [Fact]
     public void Paper_EvenWithAnError_DoesNotDemote()
     {
-        var facts = Cfg.Builder.Build(Dictation("E34", AttemptMode.Copy), Cat([new ErrorFinding("J1", FindingAxis.Execution, true)], onPaper: true));
+        var facts = Cfg.Builder.Build(Dictation("E34", AttemptMode.Copy), Cat([new ErrorFinding("F2", FindingAxis.Execution, true)], onPaper: true));
         var state = LetterCard(LetterA, 5, Today);
         Assert.Equal(state, Apply(state, facts[2]).State);
     }
@@ -159,7 +220,10 @@ public class ImplicitCreditEndToEndTests
         var builder = AttemptFactsBuilder.FromSnapshot(snapshot);
         var engine = Create(snapshot);
         var facts = builder.Build(Dictation(), Cat([P1Stop]));
-        Assert.Equal(1, engine.Apply(LetterCard(LetterA, 3, Today), facts[2]).State.Box);
+        var t = engine.Apply(LetterCard(LetterA, 3, Today), facts[2]);
+        Assert.Equal(1, t.State.Box);
+        Assert.Equal(DecisionReason.ProcessHard, t.Verdict.Reason);
+        Assert.Equal(AttemptOutcome.Wrong, facts[2].Outcome);
     }
 
     [Fact]
@@ -167,7 +231,7 @@ public class ImplicitCreditEndToEndTests
     {
         var facts = Cfg.Builder.Build(Dictation(), Cat() with { Confidence = Confidence.Low });
         var state = new CardState(CatWord, CardKind.WriteWord, 2, Today, false, 0, null, null);
-        var t = Apply(state, Assert.Single(facts));
+        var t = Apply(state, facts[0]);
         Assert.Equal(state, t.State);
         Assert.Equal(DecisionReason.LowConfidence, t.Verdict.Reason);
     }
@@ -185,7 +249,7 @@ public class ImplicitCreditEndToEndTests
     public void GaveUp_DemotesOnlyTheMeaningCard()
     {
         var input = Cat() with { GaveUp = true };
-        var meaning = Assert.Single(Cfg.Builder.Build(Dictation("E39"), input));
+        var meaning = Assert.Single(Cfg.Builder.Build(Dictation("E39"), input with { Card = CardKind.RecallMeaningWord }));
         var meaningCard = new CardState(CatWord, CardKind.RecallMeaningWord, 5, Today, false, 0, null, null);
         Assert.Equal(2, Apply(meaningCard, meaning).State.Box);
 

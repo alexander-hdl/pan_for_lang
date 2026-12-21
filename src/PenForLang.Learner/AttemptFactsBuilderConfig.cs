@@ -102,6 +102,16 @@ public sealed record AttemptFactsBuilderConfig
             return default;
         }
 
+        if (names.Length == 0)
+        {
+            issues.Add($"{key}: the set of credited axes must not be empty");
+        }
+
+        if (names.Distinct().Count() != names.Length)
+        {
+            issues.Add($"{key}: duplicate axes");
+        }
+
         foreach (string name in names)
         {
             if (name is not ("selection" or "execution"))

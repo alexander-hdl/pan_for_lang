@@ -10,17 +10,23 @@ namespace PenForLang.Learner;
 /// Чистая функция: ни часов, ни хранилища; числа — из <see cref="AttemptFactsBuilderConfig"/>.
 /// </summary>
 /// <remarks>
+/// <para>Явную карточку называет вызывающий (<see cref="AttemptEvaluationInput.Card"/>): сборщик её не угадывает и не подменяет.
+/// Карточки составляющих — головные карточки их элементов (<see cref="HeadCardFor"/>).</para>
 /// <para>Оси: диктант, письмо по памяти и спринт зачисляют обе (<c>dictationAxes</c>), копирование и обводка — только исполнение
-/// (<c>copyAxes</c>; образец был виден). Незачисляемая ось — <see cref="AxisOutcome.NotCredited"/>.</para>
+/// (<c>copyAxes</c>; образец был виден). Незачисляемая ось — <see cref="AxisOutcome.NotCredited"/>. Стоп-ошибка на незачисляемой
+/// оси не понижает карточку, но и не даёт продвижения: исход <see cref="AttemptOutcome.Slow"/>.</para>
 /// <para>Исход (М §8.3): <c>wrong</c> — стоп-ошибка на зачисляемой оси или форма ниже порога больше чем на <c>slowBand</c>;
-/// <c>slow</c> — иначе, если латентность цели выше порога, использована подсказка или форма чуть ниже порога; иначе <c>correct</c>.
-/// Подсказка слова переносится и на составляющие: какая буква подсказана, оценщик не различает, поэтому продвигать составляющие нельзя.</para>
-/// <para>Процессные стоп-ошибки (<c>P1</c>–<c>P3</c>, открытый вопрос В22; <c>P4</c> — замечание без понижения): всегда дают
-/// <see cref="AttemptFacts.ProcessOk"/> = <c>false</c>. В мягком режиме (<c>processErrorsHard = false</c>) в исход и ось исполнения они
-/// <b>не входят</b> — это предусловие <see cref="OutcomeClassifier"/>; в жёстком — ось исполнения провалена, исход <c>wrong</c>.</para>
-/// <para>Низкая уверенность или нераспознанная попытка (<c>U0</c>): один факт явной карточки с исходом «не применимо», осями «не зачисляется»
-/// и <see cref="Confidence.Low"/>; неявных фактов нет. «Не помню»: один факт явной карточки, неявных нет; <c>wrong</c> — только у
-/// <see cref="CardKind.RecallMeaningWord"/> (М §14.4), остальные карточки не меняются. Бумага и пробная попытка: <c>MeasurementOnly</c> у всех фактов.</para>
+/// <c>slow</c> — иначе, если латентность цели выше порога, использована подсказка, форма чуть ниже порога, есть мягкая процессная ошибка
+/// или стоп-ошибка на незачисляемой оси; иначе <c>correct</c>. Подсказка слова переносится и на составляющие: какая буква подсказана,
+/// оценщик не различает, поэтому продвигать составляющие нельзя.</para>
+/// <para>Процессные стоп-ошибки (<see cref="ErrorFinding.IsProcess"/> и <see cref="ErrorFinding.IsStop"/>) всегда дают
+/// <see cref="AttemptFacts.ProcessOk"/> = <c>false</c>, ось исполнения не трогают. Мягкий режим (<c>processErrorsHard = false</c>): исход <c>slow</c>.
+/// Жёсткий: исход <c>wrong</c> при верных осях — <see cref="OutcomeClassifier"/> даёт по такому факту понижение с причиной
+/// <see cref="DecisionReason.ProcessHard"/>. Если процесс не оценивался, <c>ProcessOk = null</c>.</para>
+/// <para>Низкая уверенность или нераспознанная попытка (<c>U0</c>): по одному факту на элемент с исходом «не применимо», осями «не зачисляется»
+/// и <see cref="Confidence.Low"/>. «Не помню»: один факт явной карточки, неявных нет; <c>wrong</c> — только у
+/// <see cref="CardKind.RecallMeaningWord"/> (М §14.4). Бумага, пробная попытка и диагностика: <c>MeasurementOnly</c> у всех фактов.</para>
+/// <para>Повторы: за попытку — один факт на пару «элемент + карточка»; побеждает худший исход, оси — худшие, результат не зависит от порядка.</para>
 /// <para>«Только готовые карточки» и «не чаще раза в день» здесь не применяются — это <see cref="Leitner.Apply"/>.</para>
 /// </remarks>
 public sealed class AttemptFactsBuilder
@@ -40,28 +46,37 @@ public sealed class AttemptFactsBuilder
     /// <exception cref="ConfigException">См. <see cref="AttemptFactsBuilderConfig.FromSnapshot"/>.</exception>
     public static AttemptFactsBuilder FromSnapshot(ConfigSnapshot snapshot) => new(AttemptFactsBuilderConfig.FromSnapshot(snapshot));
 
-    /// <summary>Головная карточка элемента по префиксу <see cref="ItemId"/> (формат §3.5).</summary>
-    /// <exception cref="ArgumentException">Префикс неизвестен: у такого элемента нет головной карточки.</exception>
+    /// <summary>Головная карточка элемента по префиксу <see cref="ItemId"/> (формат §3.5); нужна для составляющих слова.</summary>
+    /// <exception cref="ArgumentException">Префикс неизвестен; фразы (<c>phrase/</c>) не поддержаны до решения по архитектуре.</exception>
     public static CardKind HeadCardFor(ItemId item)
     {
         string text = item.Value;
         int slash = text.IndexOf('/', StringComparison.Ordinal);
-        return (slash < 0 ? text : text[..slash]) switch
+        string prefix = slash < 0 ? text : text[..slash];
+        return prefix switch
         {
             "letter" => CardKind.WriteSoundCursive,
             "capital" => CardKind.WriteCapital,
             "join" => CardKind.WriteJoin,
             "digraph" => CardKind.WriteSoundDigraph,
             "word" => CardKind.WriteWord,
+            "phrase" => throw new ArgumentException($"Item '{text}': phrases are not supported until the architecture decision on phrase cards.", nameof(item)),
             _ => throw new ArgumentException($"Item '{text}' has no head card.", nameof(item)),
         };
     }
 
-    /// <summary>Какие оси зачисляет письмо в данном режиме.</summary>
+    /// <summary>
+    /// Какие оси зачисляет письмо в данном режиме.
+    /// </summary>
+    /// <remarks>
+    /// Известное ограничение до решения методиста: спринт слов (E25) — копирование в режиме <see cref="AttemptMode.Sprint"/> — получает
+    /// обе оси, хотя образец виден.
+    /// </remarks>
     public CreditedAxes AxesFor(AttemptMode mode) => mode is AttemptMode.Copy or AttemptMode.Trace ? _config.CopyAxes : _config.DictationAxes;
 
-    /// <summary>Строит факты: первым идёт факт явной карточки, затем неявные (по порядку <see cref="AttemptEvaluationInput.Components"/>).</summary>
-    /// <exception cref="ArgumentException">Цель оценки не совпадает с целью задания; форма без порога; элемент без головной карточки.</exception>
+    /// <summary>Строит факты: первым идёт факт явной карточки, затем неявные (по порядку первого вхождения в <see cref="AttemptEvaluationInput.Components"/>).</summary>
+    /// <exception cref="ArgumentException">Цель оценки не совпадает с целью задания; форма без порога, с недопустимым порогом или <c>NaN</c>; элемент без головной карточки.</exception>
+    /// <exception cref="NotSupportedException">Явная карточка — <see cref="CardKind.RecallMeaningWord"/> и это не «Не помню»: исход по значению появится в T1.44.</exception>
     public ImmutableArray<AttemptFacts> Build(AttemptContext context, AttemptEvaluationInput input)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -71,8 +86,8 @@ public sealed class AttemptFactsBuilder
             throw new ArgumentException("The evaluated target differs from the task target.", nameof(input));
         }
 
-        CardKind card = CardFor(context);
-        bool measurementOnly = context.MeasurementOnly || input.OnPaper;
+        CardKind card = input.Card;
+        bool measurementOnly = context.MeasurementOnly || input.OnPaper || context.Mode == AttemptMode.Diagnostic;
 
         if (input.GaveUp)
         {
@@ -80,44 +95,94 @@ public sealed class AttemptFactsBuilder
             AttemptFacts gave = Skeleton(context, input, input.Target, card, measurementOnly, isTarget: true) with
             {
                 Outcome = card == CardKind.RecallMeaningWord ? AttemptOutcome.Wrong : AttemptOutcome.NotApplicable,
-                Selection = AxisOutcome.NotCredited,
-                Execution = AxisOutcome.NotCredited,
                 GaveUp = true,
             };
             return [gave];
         }
 
+        if (card == CardKind.RecallMeaningWord)
+        {
+            throw new NotSupportedException("The outcome of the meaning card (share of correct graphemes, methodology §14.4) is implemented in T1.44; until then only 'gave up' is supported.");
+        }
+
+        var facts = new List<AttemptFacts>(1 + input.Components.Length);
         if (!input.Recognized || input.Confidence == Confidence.Low)
         {
-            return [Skeleton(context, input, input.Target, card, measurementOnly, isTarget: true) with
+            facts.Add(Skeleton(context, input, input.Target, card, measurementOnly, isTarget: true) with { Confidence = Confidence.Low });
+            foreach (ElementEvaluation component in input.Components)
             {
-                Outcome = AttemptOutcome.NotApplicable,
-                Selection = AxisOutcome.NotCredited,
-                Execution = AxisOutcome.NotCredited,
-                Confidence = Confidence.Low,
-                ProcessOk = null,
-            }];
+                facts.Add(Skeleton(context, input, component, HeadCardFor(component.Item), measurementOnly, isTarget: false) with { Confidence = Confidence.Low });
+            }
+
+            return Fold(facts);
         }
 
         CreditedAxes axes = AxesFor(context.Mode);
-        var facts = ImmutableArray.CreateBuilder<AttemptFacts>(1 + input.Components.Length);
         facts.Add(Evaluate(context, input, input.Target, card, axes, measurementOnly, isTarget: true));
         foreach (ElementEvaluation component in input.Components)
         {
             facts.Add(Evaluate(context, input, component, HeadCardFor(component.Item), axes, measurementOnly, isTarget: false));
         }
 
-        return facts.MoveToImmutable();
+        return Fold(facts);
     }
 
-    private static CardKind CardFor(AttemptContext context)
+    /// <summary>Сворачивает повторы: один факт на пару «элемент + карточка»; порядок — по первому вхождению.</summary>
+    private static ImmutableArray<AttemptFacts> Fold(List<AttemptFacts> facts)
     {
-        CardKind head = HeadCardFor(context.Target);
+        var result = new List<AttemptFacts>(facts.Count);
+        foreach (AttemptFacts fact in facts)
+        {
+            int index = result.FindIndex(r => r.Item == fact.Item && r.Card == fact.Card);
+            if (index < 0)
+            {
+                result.Add(fact);
+            }
+            else
+            {
+                result[index] = Merge(result[index], fact);
+            }
+        }
 
-        // Единственное упражнение, чья явная карточка не головная карточка элемента: E39 пишет слово по значению (ADR-027).
-        // Вторую, неявную строку write:word для E39 добавит T1.44.
-        return context.ExerciseCode == "E39" && head == CardKind.WriteWord ? CardKind.RecallMeaningWord : head;
+        return [.. result];
     }
+
+    private static AttemptFacts Merge(AttemptFacts a, AttemptFacts b)
+    {
+        AttemptFacts worse = OutcomeRank(b.Outcome) > OutcomeRank(a.Outcome) ? b : a;
+        return worse with
+        {
+            Selection = FromRank(Math.Max(AxisRank(a.Selection), AxisRank(b.Selection))),
+            Execution = FromRank(Math.Max(AxisRank(a.Execution), AxisRank(b.Execution))),
+            ProcessOk = a.ProcessOk == false || b.ProcessOk == false ? false : a.ProcessOk is null || b.ProcessOk is null ? null : true,
+            Implicit = a.Implicit && b.Implicit,
+            HintUsed = a.HintUsed || b.HintUsed,
+            LatencyMs = a.LatencyMs ?? b.LatencyMs,
+            DurationMs = a.DurationMs ?? b.DurationMs,
+        };
+    }
+
+    private static int OutcomeRank(AttemptOutcome outcome) => outcome switch
+    {
+        AttemptOutcome.Wrong => 3,
+        AttemptOutcome.Slow => 2,
+        AttemptOutcome.Correct => 1,
+        _ => 0,
+    };
+
+    private static int AxisRank(AxisOutcome axis) => axis switch
+    {
+        AxisOutcome.Failed => 2,
+        AxisOutcome.Ok => 1,
+        _ => 0,
+    };
+
+    private static AxisOutcome FromRank(int rank) => rank switch
+    {
+        2 => AxisOutcome.Failed,
+        1 => AxisOutcome.Ok,
+        _ => AxisOutcome.NotCredited,
+    };
 
     private static AttemptFacts Skeleton(AttemptContext context, AttemptEvaluationInput input, ElementEvaluation element, CardKind card, bool measurementOnly, bool isTarget) => new()
     {
@@ -154,13 +219,9 @@ public sealed class AttemptFactsBuilder
                 continue;
             }
 
-            if (IsProcessCode(finding.Code))
+            if (finding.IsProcess)
             {
                 processStop = true;
-            }
-            else if (finding.Code == "P4")
-            {
-                // В22: лишний штрих — замечание, не стоп-ошибка процесса и не повод понижать.
             }
             else if (finding.Axis == FindingAxis.Selection)
             {
@@ -172,14 +233,23 @@ public sealed class AttemptFactsBuilder
             }
         }
 
-        // Мягкий режим: процессная ошибка в исход и ось исполнения не входит (предусловие OutcomeClassifier).
-        executionStop |= processStop && _config.ProcessErrorsHard;
+        // Процесс письма оценивается только вместе с исполнением.
+        processStop &= axes.Execution;
 
         bool formSlow = false;
         if (element.Form is { } form)
         {
-            double threshold = _config.FormForCorrect[(int)(element.FormBand
-                ?? throw new ArgumentException($"Element '{element.Item}' has a form score but no form band.", nameof(element)))];
+            if (element.FormBand is not { } band || !Enum.IsDefined(band))
+            {
+                throw new ArgumentException($"Element '{element.Item}' has a form score but no valid form band.", nameof(element));
+            }
+
+            if (double.IsNaN(form))
+            {
+                throw new ArgumentException($"Element '{element.Item}' has a NaN form score.", nameof(element));
+            }
+
+            double threshold = _config.FormForCorrect[(int)band];
             if (form < threshold - _config.SlowBand - FormEpsilon)
             {
                 executionStop = true;
@@ -190,24 +260,34 @@ public sealed class AttemptFactsBuilder
             }
         }
 
+        // Стоп-ошибка на незачисляемой оси: не понижает, но и не продвигает.
+        bool blocked = (selectionStop && !axes.Selection) || (executionStop && !axes.Execution);
+
         AxisOutcome selection = axes.Selection ? (selectionStop ? AxisOutcome.Failed : AxisOutcome.Ok) : AxisOutcome.NotCredited;
         AxisOutcome execution = axes.Execution ? (executionStop ? AxisOutcome.Failed : AxisOutcome.Ok) : AxisOutcome.NotCredited;
 
         bool slowByLatency = isTarget && input.LatencyMs is { } latency && latency > LatencyLimit(card);
-        AttemptOutcome outcome = selection == AxisOutcome.Failed || execution == AxisOutcome.Failed
-            ? AttemptOutcome.Wrong
-            : formSlow || slowByLatency || input.HintUsed ? AttemptOutcome.Slow : AttemptOutcome.Correct;
+        AttemptOutcome outcome;
+        if (selection == AxisOutcome.Failed || execution == AxisOutcome.Failed || (processStop && _config.ProcessErrorsHard))
+        {
+            outcome = AttemptOutcome.Wrong;
+        }
+        else
+        {
+            outcome = formSlow || slowByLatency || input.HintUsed || blocked || processStop ? AttemptOutcome.Slow : AttemptOutcome.Correct;
+        }
 
         return Skeleton(context, input, element, card, measurementOnly, isTarget) with
         {
             Outcome = outcome,
             Selection = selection,
             Execution = execution,
-            ProcessOk = axes.Execution ? !processStop : null,
+            ProcessOk = processStop ? false : axes.Execution && element.ProcessAssessed ? true : null,
         };
     }
 
-    private int LatencyLimit(CardKind card) => card is CardKind.WriteWord or CardKind.RecallMeaningWord ? _config.LatencyWordMs : _config.LatencyLetterMs;
-
-    private static bool IsProcessCode(string code) => code is "P1" or "P2" or "P3";
+    private int LatencyLimit(CardKind card) =>
+        card is CardKind.WriteWord or CardKind.RecallMeaningWord or CardKind.ReadWord or CardKind.WritePhrase or CardKind.ListenWordPicture
+            ? _config.LatencyWordMs
+            : _config.LatencyLetterMs;
 }

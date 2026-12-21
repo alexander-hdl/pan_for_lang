@@ -18,8 +18,8 @@ public class AttemptFactsBuilderTests
     private static readonly ItemId JoinJf2 = new("join/zaner-bloser/JF2");
 
     private static readonly ErrorFinding L1Stop = new("L1", FindingAxis.Selection, true);
-    private static readonly ErrorFinding J1Stop = new("J1", FindingAxis.Execution, true);
-    private static readonly ErrorFinding P1Stop = new("P1", FindingAxis.Execution, true);
+    private static readonly ErrorFinding ExecStop = new("F2", FindingAxis.Execution, true);
+    private static readonly ErrorFinding P1Stop = new("P1", FindingAxis.Execution, true, true);
 
     private static readonly AttemptFactsBuilder Builder = AttemptFactsBuilder.FromSnapshot(RealSnapshot());
 
@@ -46,6 +46,7 @@ public class AttemptFactsBuilderTests
     private static AttemptEvaluationInput Word(ElementEvaluation target, params ElementEvaluation[] components) => new()
     {
         LocalDate = Today,
+        Card = AttemptFactsBuilder.HeadCardFor(target.Item),
         Target = target,
         Components = [.. components],
     };
@@ -76,7 +77,7 @@ public class AttemptFactsBuilderTests
 
         if (executionError)
         {
-            findings.Add(J1Stop);
+            findings.Add(ExecStop);
         }
 
         var fact = Explicit(Context(), Word(El(CatWord, [.. findings])));
@@ -103,13 +104,19 @@ public class AttemptFactsBuilderTests
         var fact = Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord, L1Stop)));
         Assert.Equal(AxisOutcome.NotCredited, fact.Selection);
         Assert.Equal(AxisOutcome.Ok, fact.Execution);
-        Assert.Equal(AttemptOutcome.Correct, fact.Outcome);
+        Assert.Equal(AttemptOutcome.Slow, fact.Outcome);   // стоп-ошибка выбора при копировании: не понижает, но и не продвигает
+    }
+
+    [Fact]
+    public void Copy_WithoutAnyError_IsCorrect()
+    {
+        Assert.Equal(AttemptOutcome.Correct, Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord))).Outcome);
     }
 
     [Fact]
     public void Copy_ExecutionErrorStillFailsTheExecutionAxis()
     {
-        var fact = Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord, J1Stop)));
+        var fact = Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord, ExecStop)));
         Assert.Equal(AxisOutcome.NotCredited, fact.Selection);
         Assert.Equal(AxisOutcome.Failed, fact.Execution);
         Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
@@ -122,20 +129,16 @@ public class AttemptFactsBuilderTests
             Word(El(CatWord), Letter(LetterC, LetterContext.WordFirst, null, "a", L1Stop)));
         Assert.Equal(AxisOutcome.NotCredited, facts[1].Selection);
         Assert.Equal(AxisOutcome.Ok, facts[1].Execution);
-        Assert.Equal(AttemptOutcome.Correct, facts[1].Outcome);
+        Assert.Equal(AttemptOutcome.Slow, facts[1].Outcome);
     }
 
-    [Theory]
-    [InlineData(AttemptMode.Dictation, true)]
-    [InlineData(AttemptMode.Memory, true)]
-    [InlineData(AttemptMode.Sprint, true)]
-    [InlineData(AttemptMode.Copy, false)]
-    [InlineData(AttemptMode.Trace, false)]
-    public void AxesFor_FollowsTheConfiguredSets(AttemptMode mode, bool selection)
+    [Fact]
+    public void AxesFor_FollowsTheConfiguredSets_NotACodeConstant()
     {
-        var axes = Builder.AxesFor(mode);
-        Assert.Equal(selection, axes.Selection);
-        Assert.True(axes.Execution);
+        Assert.Equal(new CreditedAxes(true, true), Builder.AxesFor(AttemptMode.Dictation));
+        Assert.Equal(new CreditedAxes(false, true), Builder.AxesFor(AttemptMode.Copy));
+        var changed = WithConfig("learner.implicitCredit.dictationAxes", "[\"execution\"]");
+        Assert.Equal(new CreditedAxes(false, true), changed.AxesFor(AttemptMode.Dictation));
     }
 
     [Fact]
@@ -149,10 +152,12 @@ public class AttemptFactsBuilderTests
     }
 
     [Fact]
-    public void ChoiceAnswer_Wrong_IsIgnored_WhenSelectionIsNotCredited()
+    public void ChoiceAnswer_Wrong_WhenSelectionIsNotCredited_BlocksAdvanceOnly()
     {
         var context = Context(AttemptMode.Trace, LetterA, "E06") with { ChoiceCorrect = false };
-        Assert.Equal(AxisOutcome.NotCredited, Explicit(context, Word(El(LetterA))).Selection);
+        var fact = Explicit(context, Word(El(LetterA)));
+        Assert.Equal(AxisOutcome.NotCredited, fact.Selection);
+        Assert.Equal(AttemptOutcome.Slow, fact.Outcome);
     }
 
     // --- Процессные ошибки: мягкий и жёсткий режим ---
@@ -163,52 +168,56 @@ public class AttemptFactsBuilderTests
         var fact = Explicit(Context(), Word(El(CatWord, P1Stop)));
         Assert.False(fact.ProcessOk);
         Assert.Equal(AxisOutcome.Ok, fact.Execution);
-        Assert.Equal(AttemptOutcome.Correct, fact.Outcome);
+        Assert.Equal(AttemptOutcome.Slow, fact.Outcome);   // М §8.3: до подтверждения FR-7 процессная ошибка считается как slow
     }
 
     [Fact]
-    public void ProcessError_Hard_FailsExecutionAndOutcome()
+    public void ProcessError_Hard_KeepsAxesOk_AndMakesOutcomeWrong()
     {
         var hard = WithConfig("thresholds.processErrorsHard", "true");
         var fact = Explicit(Context(), Word(El(CatWord, P1Stop)), hard);
         Assert.False(fact.ProcessOk);
-        Assert.Equal(AxisOutcome.Failed, fact.Execution);
+        Assert.Equal(AxisOutcome.Ok, fact.Execution);
         Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
     }
 
     [Fact]
     public void ProcessError_Soft_DoesNotHideOtherStopErrors()
     {
-        var fact = Explicit(Context(), Word(El(CatWord, P1Stop, J1Stop)));
+        var fact = Explicit(Context(), Word(El(CatWord, P1Stop, ExecStop)));
         Assert.False(fact.ProcessOk);
         Assert.Equal(AxisOutcome.Failed, fact.Execution);
         Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
     }
 
-    [Theory]
-    [InlineData("P1")]
-    [InlineData("P2")]
-    [InlineData("P3")]
-    public void ProcessOk_IsFalse_ForStopCodesP1ToP3(string code)
+    [Fact]
+    public void ProcessFlag_NotTheCode_DecidesWhetherAStopErrorIsProcess()
     {
-        Assert.False(Explicit(Context(), Word(El(CatWord, new ErrorFinding(code, FindingAxis.Execution, true)))).ProcessOk);
+        // Код «P1» без флага процесса — обычная стоп-ошибка исполнения; флаг без особого кода — процессная.
+        var plain = Explicit(Context(), Word(El(CatWord, new ErrorFinding("P1", FindingAxis.Execution, true))));
+        Assert.Equal(AxisOutcome.Failed, plain.Execution);
+        var flagged = Explicit(Context(), Word(El(CatWord, new ErrorFinding("X9", FindingAxis.Execution, true, true))));
+        Assert.False(flagged.ProcessOk);
+        Assert.Equal(AxisOutcome.Ok, flagged.Execution);
     }
 
     [Fact]
-    public void ExtraStroke_P4_IsNotAProcessErrorAndDoesNotDemote_V22()
+    public void ExtraStroke_P4_NotAStop_IsNoRemark_V22()
     {
         var hard = WithConfig("thresholds.processErrorsHard", "true");
-        var fact = Explicit(Context(), Word(El(CatWord, new ErrorFinding("P4", FindingAxis.Execution, true))), hard);
+        var element = new ElementEvaluation { Item = CatWord, ProcessAssessed = true, Findings = [new ErrorFinding("P4", FindingAxis.Execution, false)] };
+        var fact = Explicit(Context(), Word(element), hard);
         Assert.True(fact.ProcessOk);
         Assert.Equal(AttemptOutcome.Correct, fact.Outcome);
     }
 
     [Fact]
-    public void ProcessOk_IsTrue_WithoutProcessErrors_AndNull_WhenExecutionIsNotCredited()
+    public void ProcessOk_IsTrue_OnlyWhenAssessed_NullOtherwise_AndNullWhenExecutionIsNotCredited()
     {
-        Assert.True(Explicit(Context(), Word(El(CatWord))).ProcessOk);
-        var noExecution = WithConfig("learner.implicitCredit.copyAxes", "[]");
-        Assert.Null(Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord)), noExecution).ProcessOk);
+        Assert.True(Explicit(Context(), Word(new ElementEvaluation { Item = CatWord, ProcessAssessed = true })).ProcessOk);
+        Assert.Null(Explicit(Context(), Word(El(CatWord))).ProcessOk);
+        var noExecution = WithConfig("learner.implicitCredit.copyAxes", "[\"selection\"]");
+        Assert.Null(Explicit(Context(AttemptMode.Copy, code: "E15"), Word(new ElementEvaluation { Item = CatWord, ProcessAssessed = true }), noExecution).ProcessOk);
     }
 
     // --- Форма, медленно, латентность, подсказка ---
@@ -242,6 +251,18 @@ public class AttemptFactsBuilderTests
     {
         var input = Word(new ElementEvaluation { Item = CatWord, Form = 0.9 });
         Assert.Throws<ArgumentException>(() => Builder.Build(Context(), input));
+    }
+
+    [Fact]
+    public void Form_NaN_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => Builder.Build(Context(), WithForm(double.NaN)));
+    }
+
+    [Fact]
+    public void FormBand_OutsideTheEnum_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => Builder.Build(Context(), WithForm(0.9, (FormBand)99)));
     }
 
     [Theory]
@@ -285,7 +306,7 @@ public class AttemptFactsBuilderTests
     [Fact]
     public void Hint_WithAStopError_StaysWrong()
     {
-        Assert.Equal(AttemptOutcome.Wrong, Explicit(Context(), Word(El(CatWord, J1Stop)) with { HintUsed = true }).Outcome);
+        Assert.Equal(AttemptOutcome.Wrong, Explicit(Context(), Word(El(CatWord, ExecStop)) with { HintUsed = true }).Outcome);
     }
 
     [Fact]
@@ -301,7 +322,7 @@ public class AttemptFactsBuilderTests
     [Fact]
     public void GaveUp_OnMeaningCard_IsWrong_WithoutAxes_AndWithoutImplicitFacts()
     {
-        var facts = Builder.Build(Context(code: "E39"), Word(El(CatWord), El(LetterC)) with { GaveUp = true });
+        var facts = Builder.Build(Context(code: "E39"), Word(El(CatWord), El(LetterC)) with { GaveUp = true, Card = CardKind.RecallMeaningWord });
         var fact = Assert.Single(facts);
         Assert.Equal(CardKind.RecallMeaningWord, fact.Card);
         Assert.True(fact.GaveUp);
@@ -322,15 +343,19 @@ public class AttemptFactsBuilderTests
     // --- Уверенность и нераспознанная попытка ---
 
     [Fact]
-    public void LowConfidence_GivesOneNotApplicableFact_WithoutImplicitCredit()
+    public void LowConfidence_GivesOneNotApplicableFactPerElement()
     {
-        var facts = Builder.Build(Context(), Word(El(CatWord, J1Stop), El(LetterC)) with { Confidence = Confidence.Low });
-        var fact = Assert.Single(facts);
-        Assert.Equal(Confidence.Low, fact.Confidence);
-        Assert.Equal(AttemptOutcome.NotApplicable, fact.Outcome);
-        Assert.Equal(AxisOutcome.NotCredited, fact.Selection);
-        Assert.Equal(AxisOutcome.NotCredited, fact.Execution);
-        Assert.Null(fact.ProcessOk);
+        var facts = Builder.Build(Context(), Word(El(CatWord, ExecStop), El(LetterC)) with { Confidence = Confidence.Low });
+        Assert.Equal(2, facts.Length);
+        Assert.All(facts, fact =>
+        {
+            Assert.Equal(Confidence.Low, fact.Confidence);
+            Assert.Equal(AttemptOutcome.NotApplicable, fact.Outcome);
+            Assert.Equal(AxisOutcome.NotCredited, fact.Selection);
+            Assert.Equal(AxisOutcome.NotCredited, fact.Execution);
+            Assert.Null(fact.ProcessOk);
+        });
+        Assert.True(facts[1].Implicit);
     }
 
     [Fact]
@@ -343,11 +368,12 @@ public class AttemptFactsBuilderTests
     }
 
     [Fact]
-    public void Unrecognized_U0_IsLowConfidenceNotApplicable()
+    public void Unrecognized_U0_IsLowConfidenceNotApplicable_PerElement()
     {
-        var fact = Assert.Single(Builder.Build(Context(), Word(El(CatWord), El(LetterC)) with { Recognized = false }));
-        Assert.Equal(AttemptOutcome.NotApplicable, fact.Outcome);
-        Assert.Equal(Confidence.Low, fact.Confidence);
+        var facts = Builder.Build(Context(), Word(El(CatWord), El(LetterC)) with { Recognized = false });
+        Assert.Equal(2, facts.Length);
+        Assert.All(facts, f => Assert.Equal(AttemptOutcome.NotApplicable, f.Outcome));
+        Assert.All(facts, f => Assert.Equal(Confidence.Low, f.Confidence));
     }
 
     // --- Бумага и пробная попытка ---
@@ -357,6 +383,13 @@ public class AttemptFactsBuilderTests
     {
         var facts = Builder.Build(Context(code: "E34"), Word(El(CatWord), El(LetterC), El(JoinJf2)) with { OnPaper = true });
         Assert.Equal(3, facts.Length);
+        Assert.All(facts, f => Assert.True(f.MeasurementOnly));
+    }
+
+    [Fact]
+    public void Diagnostic_AlwaysMeasurementOnly()
+    {
+        var facts = Builder.Build(Context(AttemptMode.Diagnostic, code: "E30"), Word(El(CatWord), El(LetterC)));
         Assert.All(facts, f => Assert.True(f.MeasurementOnly));
     }
 
@@ -422,7 +455,7 @@ public class AttemptFactsBuilderTests
     [Fact]
     public void Implicit_JoinExecutionError_DoesNotTouchLetters_AndSelectionStaysOk()
     {
-        var facts = Builder.Build(Context(), Word(El(CatWord), El(LetterC), El(JoinJf2, J1Stop)));
+        var facts = Builder.Build(Context(), Word(El(CatWord), El(LetterC), El(JoinJf2, ExecStop)));
         Assert.Equal(AttemptOutcome.Correct, facts[1].Outcome);
         Assert.Equal(AxisOutcome.Failed, facts[2].Execution);
         Assert.Equal(AxisOutcome.Ok, facts[2].Selection);
@@ -440,10 +473,17 @@ public class AttemptFactsBuilderTests
     }
 
     [Fact]
-    public void Implicit_CapitalLetterOfAPhrase_GoesToTheCapitalCard()
+    public void Implicit_CapitalLetter_GoesToTheCapitalCard()
     {
         var facts = Builder.Build(Context(target: new ItemId("word/cat")), Word(El(CatWord), El(new ItemId("capital/zaner-bloser/C"))));
         Assert.Equal(CardKind.WriteCapital, facts[1].Card);
+    }
+
+    [Fact]
+    public void Implicit_PhraseItem_IsRejectedWithAClearMessage()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Builder.Build(Context(), Word(El(CatWord), El(new ItemId("phrase/hi")))));
+        Assert.Contains("phrases are not supported", ex.Message);
     }
 
     [Fact]
@@ -455,11 +495,83 @@ public class AttemptFactsBuilderTests
     // --- Прочее ---
 
     [Fact]
-    public void E39_WritesTheMeaningCard_AndOtherExercisesTheWordCard()
+    public void ExplicitCard_IsWhatTheCallerSays_NeverGuessedFromTheItemOrExerciseCode()
     {
-        Assert.Equal(CardKind.RecallMeaningWord, Explicit(Context(code: "E39"), Word(El(CatWord))).Card);
-        Assert.Equal(CardKind.WriteWord, Explicit(Context(code: "E16"), Word(El(CatWord))).Card);
+        // E09: пассивная карточка буквы; E38: слово слушают и выбирают картинку — написания нет, write:word не зачисляется.
+        var passive = Builder.Build(Context(AttemptMode.Memory, LetterA, "E09"), Word(El(LetterA)) with { Card = CardKind.ReadCursive });
+        var only = Assert.Single(passive);
+        Assert.Equal(CardKind.ReadCursive, only.Card);
+        Assert.False(only.Implicit);
+
+        var choice = Assert.Single(Builder.Build(Context(AttemptMode.Memory, code: "E38"), Word(El(CatWord)) with { Card = CardKind.ListenWordPicture }));
+        Assert.Equal(CardKind.ListenWordPicture, choice.Card);
+
         Assert.Equal(CardKind.WriteWord, Explicit(Context(code: "E22"), Word(El(CatWord))).Card);
+    }
+
+    [Fact]
+    public void MeaningCard_OutsideGaveUp_IsNotSupportedUntilT144()
+    {
+        var input = Word(El(CatWord)) with { Card = CardKind.RecallMeaningWord };
+        var ex = Assert.Throws<NotSupportedException>(() => Builder.Build(Context(code: "E39"), input));
+        Assert.Contains("T1.44", ex.Message);
+        Assert.Throws<NotSupportedException>(() => Builder.Build(Context(code: "E39"), input with { Confidence = Confidence.Low }));
+    }
+
+    // --- Свёртка повторов ---
+
+    private static readonly ItemId Hello = new("word/hello");
+    private static readonly ItemId LetterL = new("letter/zaner-bloser/l");
+
+    [Fact]
+    public void Repeats_OfALetter_FoldIntoOneFact_WorstWins_InAnyOrder()
+    {
+        var good = Letter(LetterL, LetterContext.WordInner, "e", "l");
+        var bad = Letter(LetterL, LetterContext.WordInner, "l", "o", L1Stop);
+        foreach (var order in new[] { new[] { good, bad }, new[] { bad, good } })
+        {
+            var facts = Builder.Build(Context(target: Hello), Word(El(Hello), order));
+            Assert.Equal(2, facts.Length);
+            var l = facts[1];
+            Assert.Equal(LetterL, l.Item);
+            Assert.Equal(AttemptOutcome.Wrong, l.Outcome);
+            Assert.Equal(AxisOutcome.Failed, l.Selection);
+            Assert.True(l.Implicit);
+        }
+    }
+
+    [Fact]
+    public void Repeats_MergeAxesAndProcessOk_ByTheirOwnRules()
+    {
+        var selectionBad = new ElementEvaluation { Item = LetterL, ProcessAssessed = true, Findings = [L1Stop] };
+        var executionBad = new ElementEvaluation { Item = LetterL, ProcessAssessed = true, Findings = [ExecStop, P1Stop] };
+        var unassessed = new ElementEvaluation { Item = LetterL };
+        var facts = Builder.Build(Context(target: Hello), Word(El(Hello), selectionBad, executionBad));
+        Assert.Equal(AxisOutcome.Failed, facts[1].Selection);
+        Assert.Equal(AxisOutcome.Failed, facts[1].Execution);
+        Assert.False(facts[1].ProcessOk);
+
+        var mixed = Builder.Build(Context(target: Hello), Word(El(Hello), new ElementEvaluation { Item = LetterL, ProcessAssessed = true }, unassessed));
+        Assert.Null(mixed[1].ProcessOk);   // хоть одно «не оценивалось» и нет false
+
+        var allTrue = Builder.Build(Context(target: Hello), Word(El(Hello), new ElementEvaluation { Item = LetterL, ProcessAssessed = true }, new ElementEvaluation { Item = LetterL, ProcessAssessed = true }));
+        Assert.True(allTrue[1].ProcessOk);
+    }
+
+    [Fact]
+    public void Repeats_ComponentWithTheTargetsItem_DoesNotCreateASecondExplicitFact()
+    {
+        var facts = Builder.Build(Context(), Word(El(CatWord), El(CatWord, ExecStop)));
+        var fact = Assert.Single(facts);
+        Assert.False(fact.Implicit);
+        Assert.Equal(AttemptOutcome.Wrong, fact.Outcome);
+    }
+
+    [Fact]
+    public void Repeats_SameItemOnDifferentCards_StaysSeparate()
+    {
+        var facts = Builder.Build(Context(AttemptMode.Memory, LetterA, "E09"), Word(El(LetterA)) with { Card = CardKind.ReadCursive, Components = [El(LetterA)] });
+        Assert.Equal(2, facts.Length);
     }
 
     [Fact]
@@ -501,7 +613,25 @@ public class AttemptFactsBuilderTests
         Assert.Equal(AxisOutcome.Failed, Explicit(Context(AttemptMode.Copy, code: "E15"), Word(El(CatWord, L1Stop)), copyWithSelection).Selection);
     }
 
+    [Fact]
+    public void Config_MissingKey_IsReportedWithItsName()
+    {
+        var snapshot = ConfigSnapshot.FromRawValues(RealSnapshot().Values.Where(p => p.Key != "thresholds.slowBand"));
+        var ex = Assert.Throws<ConfigException>(() => AttemptFactsBuilderConfig.FromSnapshot(snapshot));
+        Assert.Contains("thresholds.slowBand", ex.Message);
+    }
+
+    [Fact]
+    public void Config_WrongType_IsReportedWithItsName()
+    {
+        var snapshot = ConfigSnapshot.FromRawValues(RealSnapshot().Values.Select(p => p.Key == "thresholds.latencyMs.word" ? new KeyValuePair<string, string>(p.Key, "\"fast\"") : p));
+        var ex = Assert.Throws<ConfigException>(() => AttemptFactsBuilderConfig.FromSnapshot(snapshot));
+        Assert.Contains("thresholds.latencyMs.word", ex.Message);
+    }
+
     [Theory]
+    [InlineData("learner.implicitCredit.dictationAxes", "[]")]
+    [InlineData("learner.implicitCredit.copyAxes", "[\"execution\",\"execution\"]")]
     [InlineData("learner.implicitCredit.paperChangesBoxes", "true")]
     [InlineData("learner.implicitCredit.onlyIfDue", "false")]
     [InlineData("learner.implicitCredit.maxAdvancesPerDay", "2")]
