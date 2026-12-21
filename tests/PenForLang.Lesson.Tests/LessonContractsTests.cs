@@ -147,7 +147,7 @@ public class LessonContractsTests
     public void CompletionPolicy_AllowGiveUp_AndNullTimer_RoundTrip()
     {
         var policy = new CompletionPolicy(CompletionKind.Phrase, TimeSpan.FromSeconds(3), 0.8, true,
-            TimeSpan.FromSeconds(6), 0.5, true, true, Timer: null, AllowGiveUp: true);
+            TimeSpan.FromSeconds(6), true, true, Timer: null, AllowGiveUp: true);
 
         CompletionPolicy back = RoundTrip(policy, LessonJsonContext.Default.CompletionPolicy);
 

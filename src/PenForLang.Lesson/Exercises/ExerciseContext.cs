@@ -5,8 +5,8 @@ namespace PenForLang.Lesson.Exercises;
 /// история подсказок, статистика пауз (FR-4), слой учебного плана. Запись с <c>required init</c>-свойствами (рост в T0.9b не ломает вызовы).
 /// </summary>
 /// <remarks>
-/// TODO(T0.9a): <c>ConfigSnapshot</c> (Core, T1.17) и <c>IEvaluationGateway</c> (зависит от <c>EvaluationResult</c>, T0.9b) в контекст пока не включены;
-/// типы-члены ниже — заготовки без полей, их наполняет T1.25.
+/// TODO(T1.18): <c>ConfigSnapshot</c> (Core) в контекст пока не включён: числа завершения — <see cref="Completion"/>.
+/// TODO(T1.25→T0.9b): <c>IEvaluationGateway</c> (зависит от <c>EvaluationResult</c>) заменит узкий шов <see cref="Evaluation"/>.
 /// </remarks>
 public sealed record ExerciseContext
 {
@@ -27,22 +27,38 @@ public sealed record ExerciseContext
 
     /// <summary>Срез учебного плана.</summary>
     public required CurriculumView Curriculum { get; init; }
+
+    /// <summary>Числа завершения попытки (FR-4); TODO(T1.18): станут частью <c>ConfigSnapshot</c>.</summary>
+    public required CompletionConfig Completion { get; init; }
+
+    /// <summary>
+    /// Шов оценки попытки. TODO(T1.25→T0.9b): заменить на <c>IEvaluationGateway</c>. Обязателен: «оценки нет» — решение вызывающего, а не умолчание.
+    /// </summary>
+    public required IAttemptEvaluationSeam Evaluation { get; init; }
 }
 
-/// <summary>Заготовка: срез знаний по целевым элементам задания (поля — T1.25).</summary>
-public sealed record KnowledgeView;
+/// <summary>
+/// Срез знаний по целевым элементам задания.
+/// TODO(T1.25→Learner): сейчас только задержка «по памяти» (E04); полный срез (статусы, коробки) — позже.
+/// </summary>
+public sealed record KnowledgeView
+{
+    /// <summary>Пауза между показом эталона и письмом по памяти (<c>support.memoryDelaysMs</c>, по уровню).</summary>
+    public required TimeSpan DefaultMemoryDelay { get; init; }
 
-/// <summary>Заготовка: параметры упражнений из <c>content/exercises/params.json</c> (поля — T1.25).</summary>
-public sealed record ExerciseParams;
+    /// <summary>Задержка «по памяти» для цели.</summary>
+    public TimeSpan MemoryDelay(ItemRef target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return DefaultMemoryDelay;
+    }
+}
 
-/// <summary>Заготовка: чернила попыток текущей сессии; живут в памяти до конца сессии (поля — T1.25).</summary>
+/// <summary>Заготовка: чернила попыток текущей сессии; живут в памяти до конца сессии (поля — позже).</summary>
 public sealed record SessionInkMemory;
 
-/// <summary>Заготовка: история подсказок (поля — T1.25).</summary>
+/// <summary>Заготовка: история подсказок (поля — позже).</summary>
 public sealed record HintHistory;
 
-/// <summary>Заготовка: статистика пауз ребёнка для политики завершения FR-4 (поля — T1.25).</summary>
-public sealed record PauseStats;
-
-/// <summary>Заготовка: срез учебного плана (поля — T1.25).</summary>
+/// <summary>Заготовка: срез учебного плана (поля — позже).</summary>
 public sealed record CurriculumView;

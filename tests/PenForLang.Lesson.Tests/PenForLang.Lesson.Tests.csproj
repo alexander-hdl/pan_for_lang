@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PenForLang.Lesson\PenForLang.Lesson.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Learner\PenForLang.Learner.csproj" />
+    <ProjectReference Include="..\..\tools\PenForLang.Testing\PenForLang.Testing.csproj" />
   </ItemGroup>
 
 </Project>
