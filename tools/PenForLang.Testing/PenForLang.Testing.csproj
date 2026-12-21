@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\src\PenForLang.Ink\PenForLang.Ink.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Glyphs\PenForLang.Glyphs.csproj" />
     <ProjectReference Include="..\..\src\PenForLang.Evaluation\PenForLang.Evaluation.csproj" />
+    <ProjectReference Include="..\..\src\PenForLang.Lesson\PenForLang.Lesson.csproj" />
   </ItemGroup>
 
 </Project>
