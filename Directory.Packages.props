@@ -11,6 +11,12 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Storage">
+    <!-- MIT (github.com/dotnet/efcore, пакет Microsoft.Data.Sqlite, R4). Тянет Microsoft.Data.Sqlite.Core (MIT) и
+         SQLitePCLRaw.bundle_e_sqlite3 (Apache-2.0) с нативным SQLite (общественное достояние). Только в Infrastructure (R1). -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup Label="Tools">
     <!-- MIT. Командная строка `pfl`. -->
     <PackageVersion Include="System.CommandLine" Version="2.0.13" />

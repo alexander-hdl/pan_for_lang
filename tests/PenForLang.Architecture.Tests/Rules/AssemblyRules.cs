@@ -45,20 +45,33 @@ public static class AssemblyRules
         "System.Net.HttpWebRequest",
     ];
 
-    /// <summary>R1: сборка <c>net10.0</c> не зависит от WPF, WinForms, Win32-реестра, Sqlite, NAudio, PDFsharp.</summary>
-    public static IReadOnlyList<string> CheckNoWindowsDependencies(Assembly assembly)
+    /// <summary>Сборка, которой R1 разрешает Sqlite и PDFsharp (ARCHITECTURE.md §2.3, R1); для остальных они запрещены.</summary>
+    public const string InfrastructureAssembly = "PenForLang.Infrastructure";
+
+    private static readonly string[] InfrastructureOnlyPrefixes = ["Microsoft.Data.Sqlite", "SQLitePCLRaw", "PdfSharp"];
+
+    /// <summary>
+    /// R1: сборка <c>net10.0</c> не зависит от WPF, WinForms, Win32-реестра, Sqlite, NAudio, PDFsharp
+    /// (Sqlite и PDFsharp разрешены только <see cref="InfrastructureAssembly"/>).
+    /// </summary>
+    public static IReadOnlyList<string> CheckNoWindowsDependencies(Assembly assembly) =>
+        CheckNoWindowsDependencies(assembly, assembly.GetName().Name == InfrastructureAssembly);
+
+    /// <summary>То же, но исключение для Infrastructure задаётся явно (тест правила проверяет, что без него Sqlite ловится).</summary>
+    public static IReadOnlyList<string> CheckNoWindowsDependencies(Assembly assembly, bool allowInfrastructurePackages)
     {
         var violations = new List<string>();
+        bool Forbidden(string name) => !(allowInfrastructurePackages && InfrastructureOnlyPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
 
         NetArchTest.Rules.TestResult result = Types.InAssembly(assembly)
-            .ShouldNot().HaveDependencyOnAny(WindowsOnlyNamespaces)
+            .ShouldNot().HaveDependencyOnAny(WindowsOnlyNamespaces.Where(Forbidden).ToArray())
             .GetResult();
         violations.AddRange((result.FailingTypeNames ?? []).Select(t => $"R1: type {t} depends on a Windows-only namespace."));
 
         violations.AddRange(
             assembly.GetReferencedAssemblies()
                 .Select(r => r.Name ?? string.Empty)
-                .Where(name => WindowsOnlyAssemblyPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                .Where(name => WindowsOnlyAssemblyPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) && Forbidden(name))
                 .Select(name => $"R1: assembly {assembly.GetName().Name} references {name}."));
 
         return violations;

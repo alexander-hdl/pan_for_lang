@@ -185,6 +185,8 @@ public static class ConfigSchema
         scheduler blockReplacements.block3.e38.replacesPartOf str
         scheduler blockReplacements.block4.e39.replaces str
         scheduler blockReplacements.block4.e39.maxWordsKey str
+        storage busyTimeoutMs int
+        storage backupsKeep int
         assets images.extensions strs
         assets images.minSidePx int
         assets images.warnSidePx int
