@@ -19,8 +19,10 @@ namespace PenForLang.Infrastructure.Tests;
 
 /// <summary>
 /// Сквозной тест этапа 5: занятия блока 1 подряд на последовательных днях — настоящие пакет, конфигурация, стиль и оценщик,
-/// синтетическое перо, SQLite во временном файле, FakeClock. Два прогона на одинаковых входах: без перезапуска базы и с
-/// перезапуском между каждыми занятиями; итоги обязаны совпасть (следующее занятие строится только от сохранённого).
+/// синтетическое перо, FakeClock. Одни и те же занятия гоняются в трёх режимах: А — SQLite без перезапуска, Б — SQLite с переоткрытием
+/// между занятиями, Э — эталон (<see cref="InMemoryProgressDatabase"/>: состояние живёт только в памяти, планировщик читает из памяти).
+/// Б обязано совпасть с Э: расхождение значит, что запись в базу потеряла часть состояния. Что сравнение это действительно ловит,
+/// доказывают «мутационные» тесты: декоратор молча не сохраняет часть состояния, и <see cref="Compare"/> обязан вернуть различия.
 /// </summary>
 public class LessonEndToEndTests
 {
@@ -44,22 +46,113 @@ public class LessonEndToEndTests
         IReadOnlyList<string> Cards,
         int Attempts,
         IReadOnlyList<string> Outcomes,
+        IReadOnlyList<string> Pauses,
         IReadOnlyList<(string Key, string? Detail)> Log);
 
-    [Fact]
-    public async Task Run_with_database_restarts_between_lessons_equals_run_on_one_connection()
+    private enum Store
     {
-        RunResult continuous = await RunAsync(restartBetweenLessons: false);
-        RunResult restarted = await RunAsync(restartBetweenLessons: true);
+        /// <summary>SQLite, одно соединение на весь прогон (А).</summary>
+        SqliteContinuous,
 
-        Assert.Equal(continuous.Days.Select(d => d.Tasks), restarted.Days.Select(d => d.Tasks));
-        Assert.Equal(continuous.Items, restarted.Items);
-        Assert.Equal(continuous.Cards, restarted.Cards);
-        Assert.Equal(continuous.Attempts, restarted.Attempts);
-        Assert.Equal(continuous.Outcomes, restarted.Outcomes);
-        Assert.Equal(continuous.Days.Select(d => (d.Summary.TasksRun, d.Summary.AttemptsRecorded, d.Summary.EndReason)),
-                     restarted.Days.Select(d => (d.Summary.TasksRun, d.Summary.AttemptsRecorded, d.Summary.EndReason)));
+        /// <summary>SQLite, база закрывается и открывается между занятиями (Б).</summary>
+        SqliteRestarted,
 
+        /// <summary>Эталон в памяти (Э).</summary>
+        Memory,
+    }
+
+    // Прогоны общие для тестов класса: каждый занимает несколько секунд.
+    private static readonly Lazy<Task<RunResult>> Reference = new(() => RunAsync(Store.Memory));
+    private static readonly Lazy<Task<RunResult>> Restarted = new(() => RunAsync(Store.SqliteRestarted));
+    private static readonly Lazy<Task<RunResult>> Continuous = new(() => RunAsync(Store.SqliteContinuous));
+
+    /// <summary>
+    /// Сравнение итогов двух прогонов: пустой список — совпали. Каждая строка начинается с области расхождения
+    /// (<c>tasks</c>, <c>items</c>, <c>cards</c>, <c>attempts</c>, <c>outcomes</c>, <c>pauses</c>, <c>summary</c>, <c>log</c>).
+    /// </summary>
+    private static List<string> Compare(RunResult expected, RunResult actual)
+    {
+        var diffs = new List<string>();
+        void Seq(string area, IEnumerable<string> e, IEnumerable<string> a)
+        {
+            string[] x = [.. e];
+            string[] y = [.. a];
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                string l = i < x.Length ? x[i] : "<none>";
+                string r = i < y.Length ? y[i] : "<none>";
+                if (l != r)
+                {
+                    diffs.Add($"{area}[{i}]: expected '{l}' but was '{r}'");
+                }
+            }
+        }
+
+        Seq("tasks", expected.Days.SelectMany((d, i) => d.Tasks.Select(t => $"day{i} {t}")), actual.Days.SelectMany((d, i) => d.Tasks.Select(t => $"day{i} {t}")));
+        Seq("items", expected.Items, actual.Items);
+        Seq("cards", expected.Cards, actual.Cards);
+        Seq("outcomes", expected.Outcomes, actual.Outcomes);
+        Seq("pauses", expected.Pauses, actual.Pauses);
+        Seq("summary", expected.Days.Select(d => $"{d.Summary.TasksRun}/{d.Summary.AttemptsRecorded}/{d.Summary.EndReason}/{d.Summary.ErrorKey}/{d.Summary.FactsFailedCount}"),
+            actual.Days.Select(d => $"{d.Summary.TasksRun}/{d.Summary.AttemptsRecorded}/{d.Summary.EndReason}/{d.Summary.ErrorKey}/{d.Summary.FactsFailedCount}"));
+        Seq("log", expected.Log.Select(e => e.Key), actual.Log.Select(e => e.Key));
+        if (expected.Attempts != actual.Attempts)
+        {
+            diffs.Add($"attempts: expected {expected.Attempts} but was {actual.Attempts}");
+        }
+
+        return diffs;
+    }
+
+    [Fact]
+    public async Task Run_on_sqlite_with_restarts_equals_the_in_memory_reference()
+    {
+        RunResult reference = await Reference.Value;
+        RunResult restarted = await Restarted.Value;
+
+        Assert.Empty(Compare(reference, restarted));
+        AssertAndReport(restarted);
+    }
+
+    [Fact]
+    public async Task Run_on_sqlite_without_restarts_equals_the_run_with_restarts()
+    {
+        RunResult continuous = await Continuous.Value;
+        RunResult restarted = await Restarted.Value;
+
+        Assert.Empty(Compare(continuous, restarted));
+    }
+
+    /// <summary>Эталонный прогон осмысленный: сравнение с пустым или вырожденным состоянием ничего бы не доказало.</summary>
+    [Fact]
+    public async Task Reference_run_is_not_degenerate()
+    {
+        RunResult reference = await Reference.Value;
+
+        Assert.True(reference.Attempts > 50, $"attempts={reference.Attempts}");
+        Assert.True(reference.Items.Count > 5);
+        Assert.NotEmpty(reference.Pauses);
+        Assert.All(reference.Days, d => Assert.Equal("completed", d.Summary.EndReason));
+    }
+
+    /// <summary>Мутации: декоратор молча не сохраняет часть состояния; сравнение с эталоном обязано это заметить.</summary>
+    [Theory]
+    [InlineData(Mutation.DropPauses, "pauses")]
+    [InlineData(Mutation.DropMeaningCards, "cards")]
+    [InlineData(Mutation.KeepOnlyFirstItemRow, "items")]
+    public async Task Compare_detects_state_that_the_database_silently_did_not_keep(Mutation mutation, string area)
+    {
+        RunResult reference = await Reference.Value;
+        RunResult mutated = await RunAsync(Store.SqliteRestarted, db => new SilentlyLossyDatabase(db, mutation));
+
+        List<string> diffs = Compare(reference, mutated);
+
+        Assert.Contains(diffs, d => d.StartsWith(area + "[", StringComparison.Ordinal));
+        _output.WriteLine($"{mutation}: {diffs.Count} differences, first: {diffs[0]}");
+    }
+
+    private void AssertAndReport(RunResult restarted)
+    {
         // Смысл прогона.
         Assert.All(restarted.Days, d =>
         {
@@ -68,6 +161,7 @@ public class LessonEndToEndTests
         });
         Assert.DoesNotContain(restarted.Log, e => e.Key == "lesson.save.failed");
         Assert.Empty(restarted.Log);
+        Assert.All(restarted.Days, d => Assert.Equal(0, d.Summary.FactsFailedCount));
         Assert.Contains(restarted.Items, i => i.StartsWith("letter/zaner-bloser/a ", StringComparison.Ordinal));
         Assert.Contains(restarted.Cards, c => c.StartsWith("letter/zaner-bloser/a|WriteSoundCursive|", StringComparison.Ordinal));
         Assert.True(restarted.Items.Count(i => i.StartsWith("letter/", StringComparison.Ordinal)) >= 2);
@@ -112,7 +206,7 @@ public class LessonEndToEndTests
         }
     }
 
-    private static async Task<RunResult> RunAsync(bool restartBetweenLessons)
+    private static async Task<RunResult> RunAsync(Store store, Func<IProgressDatabase, IProgressDatabase>? decorate = null)
     {
         using var file = new TempDb();
         FakeClock clock = Support.Clock();
@@ -124,8 +218,10 @@ public class LessonEndToEndTests
         var gateway = new EvaluatorGateway(style, new LetterEvaluator(scoring), new WordEvaluator(scoring), ErrorCatalog.LoadFile(Path.Combine(Support.RepoRoot(), "content", "config", "errors.json")));
         var host = new SyntheticPenHost(style);
         var log = new ListLessonLog();
+        PauseLedgerConfig pauseConfig = PauseLedgerConfig.FromSnapshot(config);
 
-        SqliteProgressDatabase db = Support.Open(file, clock);
+        IProgressDatabase raw = store == Store.Memory ? new InMemoryProgressDatabase(clock) : Support.Open(file, clock);
+        IProgressDatabase db = decorate?.Invoke(raw) ?? raw;
         long profileId;
         using (IProgressTransaction tx = db.Begin())
         {
@@ -136,10 +232,11 @@ public class LessonEndToEndTests
         var days = new List<DayResult>();
         for (int day = 0; day < Days; day++)
         {
-            if (restartBetweenLessons && day > 0)
+            if (store == Store.SqliteRestarted && day > 0)
             {
                 db.Dispose();
-                db = Support.Open(file, clock);
+                raw = Support.Open(file, clock);
+                db = decorate?.Invoke(raw) ?? raw;
             }
 
             var service = new LessonService(db, clock, config, pack, Content.Value, gateway, new ImmediateExerciseDelay(clock), log);
@@ -160,7 +257,8 @@ public class LessonEndToEndTests
         string[] cards;
         int attempts;
         string[] outcomes;
-        using (IProgressTransaction tx = db.Begin())
+        string[] pauses;
+        using (IProgressTransaction tx = raw.Begin())
         {
             items = [.. tx.Items.All(profileId).OrderBy(i => i.Item.ToString(), StringComparer.Ordinal).Select(i => $"{i.Item} {JsonSerializer.Serialize(i)}")];
             cards = [.. tx.Cards.All(profileId).OrderBy(c => c.Item.ToString(), StringComparer.Ordinal).ThenBy(c => c.Kind)
@@ -169,10 +267,12 @@ public class LessonEndToEndTests
             outcomes = [.. tx.Items.All(profileId).SelectMany(i => tx.Attempts.History(profileId, i.Item))
                 .GroupBy(a => $"{a.Record.Facts.Card}/{a.Record.Facts.Outcome}")
                 .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}")];
+            PauseLedger ledger = tx.Pauses.Load(profileId, pauseConfig);
+            pauses = [.. Enum.GetValues<PauseKind>().Select(k => $"{k}:{string.Join(',', ledger.Samples(k))}")];
         }
 
         db.Dispose();
-        return new RunResult(days, items, cards, attempts, outcomes, log.Entries);
+        return new RunResult(days, items, cards, attempts, outcomes, pauses, log.Entries);
     }
 
     private static InMemoryContentSource LoadContent()
@@ -188,5 +288,86 @@ public class LessonEndToEndTests
         }
 
         return source;
+    }
+}
+
+/// <summary>Какую часть состояния база молча «забывает» (для проверки, что сравнение с эталоном это ловит).</summary>
+public enum Mutation
+{
+    /// <summary>Статистика пауз не сохраняется.</summary>
+    DropPauses,
+
+    /// <summary>Карточки значения слов не сохраняются.</summary>
+    DropMeaningCards,
+
+    /// <summary>Строка <c>item_state</c> пишется один раз, дальнейшие обновления (статус, опора, дата) теряются.</summary>
+    KeepOnlyFirstItemRow,
+}
+
+/// <summary>Декоратор над настоящей базой: выбранная запись проходит без ошибки, но ничего не сохраняет.</summary>
+internal sealed class SilentlyLossyDatabase(IProgressDatabase inner, Mutation mutation) : IProgressDatabase
+{
+    public IProgressTransaction Begin() => new Tx(inner.Begin(), mutation);
+
+    public void Dispose() => inner.Dispose();
+
+    private sealed class Tx(IProgressTransaction tx, Mutation mutation) : IProgressTransaction
+    {
+        public IProfileRepository Profiles => tx.Profiles;
+
+        public ISessionRepository Sessions => tx.Sessions;
+
+        public IAttemptRepository Attempts => tx.Attempts;
+
+        public IItemStateRepository Items => mutation == Mutation.KeepOnlyFirstItemRow ? new LossyItems(tx.Items) : tx.Items;
+
+        public ICardRepository Cards => mutation == Mutation.DropMeaningCards ? new LossyCards(tx.Cards) : tx.Cards;
+
+        public IPauseRepository Pauses => mutation == Mutation.DropPauses ? new LossyPauses(tx.Pauses) : tx.Pauses;
+
+        public void Commit() => tx.Commit();
+
+        public void Dispose() => tx.Dispose();
+    }
+
+    private sealed class LossyItems(IItemStateRepository r) : IItemStateRepository
+    {
+        public ItemProgress? Get(long profileId, ItemId item) => r.Get(profileId, item);
+
+        public void Save(long profileId, ItemProgress progress)
+        {
+            if (r.Get(profileId, progress.Item) is null)
+            {
+                r.Save(profileId, progress);
+            }
+        }
+
+        public IReadOnlyList<ItemProgress> All(long profileId) => r.All(profileId);
+    }
+
+    private sealed class LossyCards(ICardRepository r) : ICardRepository
+    {
+        public CardState? Get(long profileId, ItemId item, CardKind kind) => r.Get(profileId, item, kind);
+
+        public void Save(long profileId, CardState card)
+        {
+            if (card.Kind != CardKind.RecallMeaningWord)
+            {
+                r.Save(profileId, card);
+            }
+        }
+
+        public IReadOnlyList<CardState> Due(long profileId, DateOnly date) => r.Due(profileId, date);
+
+        public IReadOnlyList<CardState> All(long profileId) => r.All(profileId);
+    }
+
+    private sealed class LossyPauses(IPauseRepository r) : IPauseRepository
+    {
+        public PauseLedger Load(long profileId, PauseLedgerConfig config) => r.Load(profileId, config);
+
+        public void Save(long profileId, PauseLedger ledger, DateOnly updatedOn)
+        {
+        }
     }
 }
