@@ -1,0 +1,79 @@
+{
+  "schema": "pfl.traps/1",
+  "writingCapture": [
+    {
+      "sound": "t",
+      "target": "t",
+      "cyrillic": "т",
+      "looksLike": "m"
+    },
+    {
+      "sound": "p",
+      "target": "p",
+      "cyrillic": "п",
+      "looksLike": "n"
+    },
+    {
+      "sound": "d",
+      "target": "d",
+      "cyrillic": "д",
+      "looksLike": "g"
+    }
+  ],
+  "trapLetters": [
+    "t",
+    "p",
+    "n",
+    "d",
+    "g",
+    "m"
+  ],
+  "latinPairs": [
+    [
+      "m",
+      "n"
+    ]
+  ],
+  "pairsNotInOneBlock": [
+    [
+      "t",
+      "m"
+    ],
+    [
+      "p",
+      "n"
+    ],
+    [
+      "d",
+      "g"
+    ],
+    [
+      "s",
+      "c"
+    ]
+  ],
+  "motorCues": {},
+  "readingTwins": [
+    {
+      "word": "map",
+      "ru": "тар"
+    }
+  ],
+  "minimalPairs": {
+    "writing": [
+      [
+        "sit",
+        "sat"
+      ],
+      [
+        "pat",
+        "pot"
+      ],
+      [
+        "map",
+        "mop"
+      ]
+    ],
+    "phonetic": []
+  }
+}

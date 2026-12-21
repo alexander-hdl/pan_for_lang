@@ -1,0 +1,87 @@
+{
+  "schema": "pfl.blocks/1",
+  "blocks": [
+    {
+      "id": "B1",
+      "nominalWeek": 1,
+      "kind": "letters",
+      "letters": [
+        {
+          "char": "a"
+        },
+        {
+          "char": "i"
+        },
+        {
+          "char": "t"
+        },
+        {
+          "char": "s"
+        },
+        {
+          "char": "p"
+        }
+      ],
+      "graphemes": [
+        "a",
+        "i",
+        "t",
+        "s",
+        "p"
+      ],
+      "heartWords": []
+    },
+    {
+      "id": "B2",
+      "nominalWeek": 2,
+      "kind": "letters",
+      "letters": [
+        {
+          "char": "n"
+        },
+        {
+          "char": "m"
+        },
+        {
+          "char": "d"
+        },
+        {
+          "char": "o"
+        }
+      ],
+      "graphemes": [
+        "n",
+        "m",
+        "d",
+        "o"
+      ],
+      "heartWords": []
+    },
+    {
+      "id": "B3",
+      "nominalWeek": 3,
+      "kind": "letters",
+      "letters": [
+        {
+          "char": "g"
+        },
+        {
+          "char": "h"
+        },
+        {
+          "char": "c"
+        },
+        {
+          "char": "e"
+        }
+      ],
+      "graphemes": [
+        "g",
+        "h",
+        "c",
+        "e"
+      ],
+      "heartWords": []
+    }
+  ]
+}

@@ -86,6 +86,11 @@ public static class StyleCommands
     /// <param name="error">Вывод ошибок.</param>
     public static int Validate(string styleDirectory, TextWriter output, TextWriter error)
     {
+        if (PackCommands.IsPackDirectory(styleDirectory))
+        {
+            return PackCommands.Validate(styleDirectory, output, error);
+        }
+
         if (!TryOpenPackage(styleDirectory, null, error, out DirectoryContentSource? source, out string? directory))
         {
             return ExitUsage;
