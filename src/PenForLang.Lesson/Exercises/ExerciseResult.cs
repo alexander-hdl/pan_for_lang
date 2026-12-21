@@ -88,6 +88,15 @@ public sealed record AttemptRecord
 
     /// <summary>Как завершена попытка письма (в том числе <see cref="InkCompletion.GiveUp"/>); <c>null</c>, если письма не было.</summary>
     public InkCompletion? Completion { get; init; }
+
+    /// <summary>Выбранный вариант (исходный индекс) в заданиях с выбором (E14); <c>null</c> — выбора не было. Факты по нему строит сервис.</summary>
+    public int? ChosenIndex { get; init; }
+
+    /// <summary>Верен ли выбор; <c>null</c> — выбора не было.</summary>
+    public bool? ChoiceCorrect { get; init; }
+
+    /// <summary>Латентность выбора, мс (журнал; METHODOLOGY.md D51); <c>null</c> — выбора не было.</summary>
+    public int? ChoiceLatencyMs { get; init; }
 }
 
 /// <summary>Результат упражнения: попытки, причина окончания и просьбы к планировщику.</summary>

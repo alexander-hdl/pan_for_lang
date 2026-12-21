@@ -199,4 +199,13 @@ public sealed record MemoryParams(int FlashMs, AttemptRange Attempts)
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(MemoryParams))]
 [JsonSerializable(typeof(AttemptRange))]
+[JsonSerializable(typeof(TraceParams))]
+[JsonSerializable(typeof(CopyParams))]
+[JsonSerializable(typeof(SoundToLetterParams))]
+[JsonSerializable(typeof(FirstEncounterParams))]
+[JsonSerializable(typeof(ReadWriteParams))]
+[JsonSerializable(typeof(DictationParams))]
+[JsonSerializable(typeof(PictureToWordParams))]
+[JsonSerializable(typeof(ReadWordParams))]
+[JsonSerializable(typeof(PhraseCopyParams))]
 public sealed partial class ExerciseParamsJsonContext : JsonSerializerContext;

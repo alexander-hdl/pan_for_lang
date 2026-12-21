@@ -1,0 +1,13 @@
+{
+  "schema": "pfl.exercises.params/1",
+  "E02": { "attempts": { "min": 1, "max": 2 } },
+  "E03": { "attempts": { "min": 2, "max": 3 } },
+  "E04": { "flashMs": 2000, "attempts": { "min": 2, "max": 3 } },
+  "E07": { "attempts": { "min": 1, "max": 1 } },
+  "E14": { "optionCount": 3, "requeueMin": 2, "requeueMax": 4 },
+  "E15": { "attempts": { "min": 1, "max": 1 } },
+  "E16": { "requeueMin": 2, "requeueMax": 4 },
+  "E21": { "attempts": { "min": 1, "max": 1 }, "lines": 2 },
+  "E37": { "audioRepeats": 2, "copyAttempts": 1 },
+  "E39": { "firstLetters": 0, "requeueMin": 2, "requeueMax": 4 }
+}

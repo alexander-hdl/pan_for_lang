@@ -60,5 +60,31 @@ public sealed record SessionInkMemory;
 /// <summary>Заготовка: история подсказок (поля — позже).</summary>
 public sealed record HintHistory;
 
-/// <summary>Заготовка: срез учебного плана (поля — позже).</summary>
-public sealed record CurriculumView;
+/// <summary>Варианты ответа выбора по слову (E14): верный перевод и дистракторы.</summary>
+/// <param name="Correct">Верный вариант (текст перевода).</param>
+/// <param name="Distractors">Неверные варианты в детерминированном порядке (строит тот, кто формирует задание).</param>
+public sealed record WordChoiceSet(string Correct, IReadOnlyList<string> Distractors);
+
+/// <summary>
+/// Срез учебного плана. Пока несёт только варианты выбора по словам (E14); остальные поля — позже.
+/// Пустой экземпляр допустим: сценарии, которым варианты нужны, сообщают об их отсутствии.
+/// </summary>
+public sealed record CurriculumView
+{
+    /// <summary>Варианты выбора по тексту слова (<see cref="ItemRef.Value"/>).</summary>
+    public IReadOnlyDictionary<string, WordChoiceSet> DistractorsByWord { get; init; } = new Dictionary<string, WordChoiceSet>();
+
+    /// <summary>Дистракторы слова; пусто, если для слова варианты не заданы.</summary>
+    public IReadOnlyList<string> Distractors(ItemRef word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return DistractorsByWord.TryGetValue(word.Value, out WordChoiceSet? set) ? set.Distractors : [];
+    }
+
+    /// <summary>Верный вариант (перевод) слова; <c>null</c>, если для слова варианты не заданы.</summary>
+    public string? CorrectOption(ItemRef word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return DistractorsByWord.TryGetValue(word.Value, out WordChoiceSet? set) ? set.Correct : null;
+    }
+}
