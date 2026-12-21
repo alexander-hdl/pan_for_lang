@@ -151,15 +151,9 @@ public sealed class ConfigSnapshot
                     continue;
                 }
 
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                if (ConfigValidator.CheckOverrideValue(key, Values[key], doc.RootElement) is { } problem)
                 {
-                    issues.Add($"{key}: an override must be a value, not an object");
-                    continue;
-                }
-
-                if (ConfigValidator.FindSchemaType(key) is { } expected && !ConfigValidator.Matches(doc.RootElement, expected))
-                {
-                    issues.Add($"{key}: override {raw} does not match type {expected}");
+                    issues.Add($"{key}: {problem}");
                     continue;
                 }
 
@@ -169,6 +163,12 @@ public sealed class ConfigSnapshot
             {
                 issues.Add($"{key}: override is not valid JSON ({ex.Message})");
             }
+        }
+
+        if (issues.Count == 0)
+        {
+            // Согласованность — на эффективных значениях (результат наложения), не только на базе.
+            issues.AddRange(ConfigValidator.ConsistencyIssues(builder).Select(c => $"thresholds.{c.Path}: {c.Message}"));
         }
 
         return issues.Count > 0 ? throw new ConfigException(issues) : new ConfigSnapshot(builder.ToImmutable());

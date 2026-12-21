@@ -103,8 +103,15 @@ public sealed class ExperimentResolver
 
             string? id = null;
             ImmutableDictionary<string, string>.Builder overrides = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+            var seenFields = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonProperty p in e.EnumerateObject())
             {
+                if (!seenFields.Add(p.Name))
+                {
+                    issues.Add($"{at}.{p.Name}: duplicate field");
+                    continue;
+                }
+
                 switch (p.Name)
                 {
                     case "id" when p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString()):
@@ -160,8 +167,15 @@ public sealed class ExperimentResolver
             ImmutableHashSet<string>? items = null;
             string? condition = null;
             DateOnly? from = null;
+            var seenFields = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonProperty p in e.EnumerateObject())
             {
+                if (!seenFields.Add(p.Name))
+                {
+                    issues.Add($"{at}.{p.Name}: duplicate field");
+                    continue;
+                }
+
                 switch (p.Name)
                 {
                     case "profile":

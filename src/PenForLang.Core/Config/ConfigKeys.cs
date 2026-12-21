@@ -36,6 +36,7 @@ public static class ConfigKeys
     [
         new("scoring", "joins.highMinHeight", false),
         new("scoring", "deferred.acceptTiming", false),
+        new("scoring", "process", false),
         new("thresholds", "completion", false),
         new("thresholds", "processErrorsHard", false),
         new("learner", "status.capital.processWindow", false),

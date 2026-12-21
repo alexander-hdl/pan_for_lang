@@ -5,9 +5,10 @@ namespace PenForLang.Core.Config;
 
 /// <summary>
 /// Известные ключи новых файлов конфигурации и их типы: основа проверок «неизвестный ключ» и «неверный тип». Здесь только
-/// пути и типы, числа — в <c>content/config</c>. <c>scoring.json</c> и <c>lesson.json</c> (V0) строго проверяют собственные
-/// загрузчики кода V0 (<c>ScoringConfigLoader</c>, <c>LessonConfig</c>), поэтому для них схема не ведётся (<see cref="IsLegacy"/>):
-/// проверяются только уникальность и владение ключами.
+/// пути и типы, числа — в <c>content/config</c>. Для <c>scoring.json</c> и <c>lesson.json</c> (V0) схема не ведётся (<see cref="IsLegacy"/>):
+/// валидатор проверяет у них только владение ключами, а переопределениям — совпадение вида значения с текущим. Строго
+/// <c>scoring.json</c> проверяет <c>ScoringConfigLoader</c> (его вызывает <c>pfl validate-config</c>); <c>lesson.json</c> читает
+/// <c>LessonConfig</c> в приложении, в <c>validate-config</c> он не подключён.
 /// </summary>
 public static class ConfigSchema
 {

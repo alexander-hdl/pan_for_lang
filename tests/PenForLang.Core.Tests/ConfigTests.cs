@@ -120,19 +120,24 @@ public class ConfigTests
     }
 
     [Theory]
-    [InlineData("word", "\"askAfterMs\": 6000", "\"askAfterMs\": 5000")]
+    [InlineData("word", "\"askAfterMs\": 6000 },   // «Дописал?»", "\"askAfterMs\": 5000 },   // «Дописал?»")]
     [InlineData("letter", "\"requireRightOfEnd\": false, \"askAfterMs\": 6000", "\"requireRightOfEnd\": false, \"askAfterMs\": 1000")]
     public void Ask_after_earlier_than_auto_completion_limit_is_caught(string kind, string from, string to)
     {
         InMemoryContentSource source = Replace(RealConfig(), "thresholds", from, to);
 
-        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains($"completion.{kind}.askAfterMs", StringComparison.Ordinal) && e.Contains("must not be less than tEndMaxMs", StringComparison.Ordinal));
+        IEnumerable<string> errors = Errors(ConfigValidator.Validate(source)).ToList();
+
+        // Ошибка ровно у того вида, который правили.
+        Assert.Contains(errors, e => e.Contains($"completion.{kind}.askAfterMs", StringComparison.Ordinal) && e.Contains("must not be less than tEndMaxMs", StringComparison.Ordinal));
+        string other = kind == "word" ? "letter" : "word";
+        Assert.DoesNotContain(errors, e => e.Contains($"completion.{other}.askAfterMs", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Removed_completion_key_is_unknown_and_lapse_box_is_present()
     {
-        InMemoryContentSource source = Inject(RealConfig(), "thresholds", "\"completion\": { \"word\": { \"askIfProgressBelow\": 0.9 } }");
+        InMemoryContentSource source = Replace(RealConfig(), "thresholds", "\"tEndMedianFactor\": 3.0, \"tEndMaxMs\": 6000, \"minProgress\": 0.90,", "\"tEndMedianFactor\": 3.0, \"tEndMaxMs\": 6000, \"askIfProgressBelow\": 0.9, \"minProgress\": 0.90,");
         Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("askIfProgressBelow", StringComparison.Ordinal));
 
         ConfigSnapshot s = ConfigLoader.Load(RealConfig());
@@ -366,6 +371,10 @@ public class ConfigTests
     [InlineData("thresholds.slowBand", "\"fast\"", "does not match type")]          // тип
     [InlineData("thresholds.slowBand", "{}", "must be a value")]                    // объект
     [InlineData("thresholds.slowBand", "0,2", "not valid JSON")]
+    [InlineData("scoring.joins.highMinHeight", "\"x\"", "does not match the kind")]    // у файлов V0 схемы нет: вид как у текущего значения
+    [InlineData("scoring.joins.highMinHeight", "[0.7]", "does not match the kind")]
+    [InlineData("thresholds.completion.word.askAfterMs", "1000", "must not be less than tEndMaxMs")]   // согласованность — на результате наложения
+    [InlineData("thresholds.completion.letter.tEndMaxMs", "9000", "must not be less than tEndMaxMs")]
     public void Overlay_rejects_bad_overrides(string key, string raw, string expected)
     {
         ConfigSnapshot s = ConfigLoader.Load(RealConfig());
@@ -392,6 +401,105 @@ public class ConfigTests
         // Тип значения не совпадает с типом ключа.
         InMemoryContentSource wrongType = Replace(RealConfig(), "experiments", "\"conditions\": [],\n  \"assignments\": []", ok.Replace("0.2", "\"fast\"", StringComparison.Ordinal));
         Assert.Contains(Errors(ConfigValidator.Validate(wrongType)), e => e.Contains("does not match type", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Override_of_a_legacy_key_must_keep_the_kind_of_the_current_value_in_both_overlay_and_experiments()
+    {
+        ConfigSnapshot s = ConfigLoader.Load(RealConfig());
+        Assert.Equal(0.9, s.Overlay(new Dictionary<string, string> { ["scoring.joins.highMinHeight"] = "0.9" }).GetDouble("scoring.joins.highMinHeight"), 9);
+
+        // Булево: true/false — один вид.
+        string flag = s.Values.First(kv => kv.Key.StartsWith("lesson.", StringComparison.Ordinal) && (kv.Value is "true" or "false")).Key;
+        Assert.Equal(s.GetBool(flag) ? "false" : "true", s.Overlay(new Dictionary<string, string> { [flag] = s.GetBool(flag) ? "false" : "true" }).GetRaw(flag));
+
+        const string Assignments = "\"assignments\": [ { \"profile\": \"*\", \"items\": [\"x\"], \"condition\": \"C1\", \"from\": \"2026-11-02\" } ]";
+        InMemoryContentSource source = Replace(RealConfig(), "experiments", "\"conditions\": [],\n  \"assignments\": []",
+            "\"conditions\": [ { \"id\": \"C1\", \"overrides\": { \"scoring.joins.highMinHeight\": \"x\" } } ], " + Assignments);
+
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("scoring.joins.highMinHeight", StringComparison.Ordinal) && e.Contains("does not match the kind", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{ \"a\": 1 }")]
+    [InlineData("null")]
+    public void Experiment_condition_with_an_object_or_null_value_is_an_error_for_the_validator_like_for_overlay(string value)
+    {
+        const string Assignments = "\"assignments\": [ { \"profile\": \"*\", \"items\": [\"x\"], \"condition\": \"C1\", \"from\": \"2026-11-02\" } ]";
+        InMemoryContentSource source = Replace(RealConfig(), "experiments", "\"conditions\": [],\n  \"assignments\": []",
+            "\"conditions\": [ { \"id\": \"C1\", \"overrides\": { \"thresholds.slowBand\": " + value + " } } ], " + Assignments);
+
+        Assert.NotEmpty(Errors(ConfigValidator.Validate(source)));
+        ConfigSnapshot s = ConfigLoader.Load(RealConfig());
+        Assert.Throws<ConfigException>(() => s.Overlay(new Dictionary<string, string> { ["thresholds.slowBand"] = value }));
+    }
+
+    [Fact]
+    public void Experiment_condition_that_breaks_ask_after_consistency_is_an_error()
+    {
+        const string Assignments = "\"assignments\": [ { \"profile\": \"*\", \"items\": [\"x\"], \"condition\": \"C1\", \"from\": \"2026-11-02\" } ]";
+        InMemoryContentSource source = Replace(RealConfig(), "experiments", "\"conditions\": [],\n  \"assignments\": []",
+            "\"conditions\": [ { \"id\": \"C1\", \"overrides\": { \"thresholds.completion.word.askAfterMs\": 1000 } } ], " + Assignments);
+
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("condition 'C1'", StringComparison.Ordinal) && e.Contains("must not be less than tEndMaxMs", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{ \"schema\": \"pfl.config.course/1\", \"maxLeadWeeks\": ", "not valid JSON")]      // обрезанный файл
+    [InlineData("{ \"schema\": \"pfl.config.course/1\", \"maxLeadWeeks\": 1, }", "not valid JSON")]   // висячая запятая
+    public void Broken_json_in_a_file_is_reported_not_thrown(string content, string expected)
+    {
+        InMemoryContentSource source = RealConfig().Add("config/course.json", content);
+
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("course.json", StringComparison.Ordinal) && e.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public void Read_failure_of_the_source_is_an_error_in_the_report_without_a_stack(Type exceptionType)
+    {
+        var source = new FailingSource(RealConfig(), "config/course.json", (Exception)Activator.CreateInstance(exceptionType, "disk is gone")!);
+
+        ConfigValidationReport report = ConfigValidator.Validate(source);
+
+        string error = Assert.Single(Errors(report), e => e.Contains("course.json", StringComparison.Ordinal));
+        Assert.Contains("cannot read the file: disk is gone", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(" at ", error, StringComparison.Ordinal);
+        Assert.False(report.IsValid);
+    }
+
+    [Fact]
+    public void Process_is_owned_by_scoring_json_and_a_copy_elsewhere_is_caught()
+    {
+        InMemoryContentSource source = Inject(RealConfig(), "thresholds", "\"process\": { \"x\": 1 }");
+
+        Assert.Contains(Errors(ConfigValidator.Validate(source)), e => e.Contains("the owner of this key is scoring.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Duplicate_field_inside_an_experiment_assignment_or_condition_is_an_error()
+    {
+        const string Condition = "{ \"id\": \"C1\", \"overrides\": { \"thresholds.slowBand\": 0.2 } }";
+        ExperimentResolver.Parse("[" + Condition + "]", "[ { \"profile\": \"*\", \"items\": [\"x\"], \"condition\": \"C1\", \"from\": \"2026-11-02\" } ]");
+
+        ConfigException twoFrom = Assert.Throws<ConfigException>(() => ExperimentResolver.Parse(
+            "[" + Condition + "]",
+            "[ { \"profile\": \"*\", \"items\": [\"x\"], \"condition\": \"C1\", \"from\": \"2026-11-02\", \"from\": \"2027-01-01\" } ]"));
+        Assert.Contains(twoFrom.Issues, i => i.Contains("duplicate field", StringComparison.Ordinal));
+
+        ConfigException twoId = Assert.Throws<ConfigException>(() => ExperimentResolver.Parse("[ { \"id\": \"C1\", \"id\": \"C2\" } ]", "[]"));
+        Assert.Contains(twoId.Issues, i => i.Contains("duplicate field", StringComparison.Ordinal));
+    }
+
+    /// <summary>Источник, у которого чтение одного файла падает указанным исключением.</summary>
+    private sealed class FailingSource(IContentSource inner, string failingPath, Exception failure) : IContentSource
+    {
+        public bool Exists(string relativePath) => inner.Exists(relativePath);
+
+        public Stream Open(string relativePath) => relativePath == failingPath ? throw failure : inner.Open(relativePath);
+
+        public IReadOnlyList<string> List(string relativeDirectory) => inner.List(relativeDirectory);
     }
 
     private static JsonObject Reverse(JsonNode node)

@@ -134,6 +134,49 @@ public static class ConfigValidator
         _ => false,
     };
 
+    /// <summary>
+    /// Общая проверка значения-переопределения (слои 3–5 §3.6, условия эксперимента); её вызывают и валидатор, и <see cref="ConfigSnapshot.Overlay(IReadOnlyDictionary{string, string})"/>,
+    /// поэтому отказывают они одинаково. Значение — не объект и не null; тип — по схеме, а у ключей без схемы (файлы V0) —
+    /// тот же вид JSON, что у текущего значения (true/false — один вид; у массива — тот же вид элементов).
+    /// </summary>
+    /// <param name="key">Ключ снимка.</param>
+    /// <param name="currentRaw">Текущее каноническое значение ключа.</param>
+    /// <param name="value">Новое значение.</param>
+    /// <returns>Текст ошибки или <c>null</c>.</returns>
+    internal static string? CheckOverrideValue(string key, string currentRaw, JsonElement value)
+    {
+        if (value.ValueKind is JsonValueKind.Object or JsonValueKind.Null)
+        {
+            return $"an override must be a value (number, string, boolean or array), not {value.ValueKind.ToString().ToLowerInvariant()}";
+        }
+
+        if (FindSchemaType(key) is { } type)
+        {
+            return Matches(value, type) ? null : $"value {value.GetRawText()} does not match type {type}";
+        }
+
+        using JsonDocument current = JsonDocument.Parse(currentRaw);
+        return SameShape(current.RootElement, value) ? null : $"value {value.GetRawText()} does not match the kind of the current value {currentRaw}";
+    }
+
+    private static JsonValueKind Normalize(JsonValueKind kind) => kind == JsonValueKind.False ? JsonValueKind.True : kind;
+
+    private static bool SameShape(JsonElement current, JsonElement value)
+    {
+        if (Normalize(current.ValueKind) != Normalize(value.ValueKind))
+        {
+            return false;
+        }
+
+        if (current.ValueKind != JsonValueKind.Array)
+        {
+            return true;
+        }
+
+        HashSet<JsonValueKind> kinds = [.. current.EnumerateArray().Select(x => Normalize(x.ValueKind))];
+        return kinds.Count == 0 || value.EnumerateArray().All(x => kinds.Contains(Normalize(x.ValueKind)));
+    }
+
     private static bool IsInteger(JsonElement e) =>
         e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out _) && e.GetRawText().AsSpan().IndexOfAny(".eE") < 0;
 
@@ -150,6 +193,12 @@ public static class ConfigValidator
         catch (JsonException ex)
         {
             Error(null, "not valid JSON: " + ex.Message);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Без стека: в отчёте нужна причина, а не трассировка.
+            Error(null, "cannot read the file: " + ex.Message);
             return null;
         }
 
@@ -267,20 +316,29 @@ public static class ConfigValidator
         }
     }
 
-    /// <summary>Согласованность чисел: «Дописал?» (<c>askAfterMs</c>) не раньше предела автозавершения (<c>tEndMaxMs</c>) у каждого вида.</summary>
-    private static void CheckConsistency(Dictionary<string, string> merged, List<ConfigIssue> issues)
+    /// <summary>Согласованность чисел: «Дописал?» (<c>askAfterMs</c>) не раньше предела автозавершения (<c>tEndMaxMs</c>) у каждого вида. Проверяется на любом наборе значений: базовом, после Overlay, с условием эксперимента.</summary>
+    /// <returns>Пары «путь внутри thresholds.json — сообщение».</returns>
+    internal static IEnumerable<(string Path, string Message)> ConsistencyIssues(IReadOnlyDictionary<string, string> values)
     {
         foreach (string kind in new[] { "word", "letter" })
         {
             string ask = $"thresholds.completion.{kind}.askAfterMs";
             string max = $"thresholds.completion.{kind}.tEndMaxMs";
-            if (merged.TryGetValue(ask, out string? askRaw) && merged.TryGetValue(max, out string? maxRaw)
+            if (values.TryGetValue(ask, out string? askRaw) && values.TryGetValue(max, out string? maxRaw)
                 && double.TryParse(askRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double askValue)
                 && double.TryParse(maxRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double maxValue)
                 && askValue < maxValue)
             {
-                issues.Add(new(ConfigIssueSeverity.Error, "thresholds", $"completion.{kind}.askAfterMs", $"askAfterMs ({askRaw}) must not be less than tEndMaxMs ({maxRaw})"));
+                yield return ($"completion.{kind}.askAfterMs", $"askAfterMs ({askRaw}) must not be less than tEndMaxMs ({maxRaw})");
             }
+        }
+    }
+
+    private static void CheckConsistency(Dictionary<string, string> merged, List<ConfigIssue> issues)
+    {
+        foreach ((string path, string message) in ConsistencyIssues(merged))
+        {
+            issues.Add(new(ConfigIssueSeverity.Error, "thresholds", path, message));
         }
     }
 
@@ -314,6 +372,7 @@ public static class ConfigValidator
                 continue;
             }
 
+            var effective = new Dictionary<string, string>(merged, StringComparer.Ordinal);
             foreach (JsonProperty o in overrides.EnumerateObject())
             {
                 string where = string.Create(CultureInfo.InvariantCulture, $"condition '{id}' overrides '{o.Name}'");
@@ -321,10 +380,19 @@ public static class ConfigValidator
                 {
                     issues.Add(new(ConfigIssueSeverity.Error, "experiments", o.Name, where + ": no such configuration key"));
                 }
-                else if (FindSchemaType(o.Name) is { } type && !Matches(o.Value, type))
+                else if (CheckOverrideValue(o.Name, merged[o.Name], o.Value) is { } problem)
                 {
-                    issues.Add(new(ConfigIssueSeverity.Error, "experiments", o.Name, where + $": value {o.Value.GetRawText()} does not match type {type}"));
+                    issues.Add(new(ConfigIssueSeverity.Error, "experiments", o.Name, where + ": " + problem));
                 }
+                else
+                {
+                    effective[o.Name] = ConfigCanonical.Write(o.Value);
+                }
+            }
+
+            foreach ((string path, string message) in ConsistencyIssues(effective))
+            {
+                issues.Add(new(ConfigIssueSeverity.Error, "experiments", "thresholds." + path, $"condition '{id}' applied to the base: {message}"));
             }
         }
     }
